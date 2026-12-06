@@ -6,7 +6,7 @@
 window.APP_CONFIG = {
   // "Application (client) ID" que o portal Azure te dá ao registar a app.
   // Enquanto estiver vazio, só os modos "Só neste dispositivo" e "Demonstração" ficam disponíveis.
-  clientId: "",
+  clientId: "f733f5d2-c6be-48ea-9525-6243c88185d6",
 
   // Contas pessoais (@outlook.com / @hotmail.com) usam "consumers".
   // Se um dia usarem uma conta de trabalho, mudem para "common".
