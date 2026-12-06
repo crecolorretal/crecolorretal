@@ -30,12 +30,6 @@ Foi reconstruída a partir das apps Power Apps *HB-Colorectal* e *HB-Sec* do Hos
 - **Cópias:** uma por dia no OneDrive (60 dias), mais cópias encriptadas que se podem descarregar e importar.
 - **Emails** enviados pela conta da equipa (Microsoft Graph). Nos modos locais, o conteúdo é copiado e abre-se o programa de email.
 
-## Diferenças em relação às apps do HB
-
-- **Substituído:** o envio pelo Outlook do Power Apps passou a ser feito pela conta da equipa. As ligações fixas do HB (PCE, eResults, SClínico de Braga) passaram a ser atalhos configuráveis com `{processo}`. A app externa de internamento deu lugar a um módulo próprio. A app do secretariado (que servia vários grupos) foi integrada como módulo, só para esta equipa.
-- **Não portado:** listas de outros grupos do HB (Grupos 1, 3 e 4, Bariátrica, Pequena Cirurgia, IMACIRON), impressos próprios do HB (CI vídeo, IMP_UCA, IMP_BOP) e as listas de registo anual do Centro de Referência (não eram usadas em nenhum ecrã).
-- **Novo:** encriptação, sincronização entre dispositivos com fusão por campo, cópias diárias, autoria de cada alteração, repetição semanal de salas, cronologia visual da neoadjuvância, ASA e Clavien-Dindo, exportações CSV, versão para telemóvel.
-
 ## Estrutura (para quem a for manter)
 
 ```
