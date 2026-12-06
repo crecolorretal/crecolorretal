@@ -1,0 +1,245 @@
+import { html, useState } from '../../vendor/ui.js';
+import { get, insert, update, remove, list, config, choices } from '../store.js';
+import { Modal, Btn, Field, Input, TextArea, DateInput, Select, Check, Seg, toast, confirmDialog, openDialog, Icon, Chip } from '../ui/kit.js';
+import { today, fmt, addDays, ageFromBirth } from '../dates.js';
+import * as D from '../domain.js';
+
+const set = (state, setState) => (k) => (v) => setState({ ...state, [k]: v });
+
+// ── Doente para o grupo oncológico (novo / editar) ─────────────────────────
+export function RgoForm({ close, id, preset }) {
+  const cur = id ? get('rgo', id) : null;
+  const [f, setF] = useState(cur ? JSON.parse(JSON.stringify(cur)) : D.novoRgo({ dataGrupo: D.nextRgo(), ...(preset || {}) }));
+  const s = set(f, setF);
+  const ex = f.exames || {};
+  const setEx = (k, v) => {
+    const exames = { ...ex, [k]: v };
+    const datasPedido = { ...(f.datasPedido || {}) };
+    if (v && ['tc', 'rmn', 'colono'].includes(k) && !datasPedido[k]) datasPedido[k] = today();
+    setF({ ...f, exames, datasPedido, pedidoExames: !!(exames.tc || exames.rmn || exames.colono || exames.outro) });
+  };
+  const setDataEx = (k, v) => setF({ ...f, datasExame: { ...(f.datasExame || {}), [k]: v } });
+  const save = () => {
+    if (!f.processo.trim() || !f.nome.trim()) return toast('Preenche o processo e o nome.', 'warn');
+    const rec = { ...f, processo: f.processo.trim(), nome: D.cleanNome(f.nome) };
+    if (cur) update('rgo', id, rec); else insert('rgo', rec);
+    toast(cur ? 'Alterações guardadas.' : 'Doente acrescentado ao grupo.');
+    close(true);
+  };
+  const cancelar = async () => {
+    if (await confirmDialog(`Cancelar ${f.nome} no grupo oncológico? Deixa de aparecer nas listas.`, { ok: 'Cancelar doente', danger: true })) {
+      update('rgo', id, { status: 'Cancelado' });
+      close(true);
+    }
+  };
+  const exRow = (k, label) => html`<div class="exam-row">
+    <${Check} checked=${ex[k]} onChange=${(v) => setEx(k, v)} label=${label} />
+    ${ex[k] && html`<label class="mini">pedido <${DateInput} value=${f.datasPedido?.[k]} onChange=${(v) => setF({ ...f, datasPedido: { ...(f.datasPedido || {}), [k]: v } })} /></label>
+      <label class="mini">realizado <${DateInput} value=${f.datasExame?.[k]} onChange=${(v) => setDataEx(k, v)} /></label>`}
+  </div>`;
+  return html`<${Modal} title=${cur ? 'Editar doente do grupo' : 'Novo doente para o grupo oncológico'} size="lg" onClose=${() => close(false)} footer=${html`
+      ${cur && cur.status !== 'Cancelado' && html`<${Btn} kind="danger-quiet" icon="trash" onClick=${cancelar}>Cancelar doente<//>`}
+      <span class="grow"></span>
+      <${Btn} kind="ghost" onClick=${() => close(false)}>Fechar<//>
+      <${Btn} kind="primary" onClick=${save}>Guardar<//>`}>
+    <div class="form-grid">
+      <${Field} label="N.º de processo"><${Input} value=${f.processo} onInput=${s('processo')} inputmode="numeric" /><//>
+      <${Field} label="Nome" hint="Podes colar do SClínico: o que estiver entre parênteses é removido."><${Input} value=${f.nome} onInput=${s('nome')} /><//>
+      <${Field} label="Tipo de discussão"><${Select} value=${f.tipo} onChange=${s('tipo')} options=${choices('tipoRgo')} /><//>
+      <${Field} label="Data do grupo"><${DateInput} value=${f.dataGrupo} onChange=${s('dataGrupo')} /><//>
+      <${Field} label="Diagnóstico" wide><${Input} value=${f.diagnostico} onInput=${s('diagnostico')} /><//>
+      <${Field} label="Consulta"><${Seg} value=${f.presencial} onChange=${s('presencial')} options=${choices('presencial')} /><//>
+      <${Field} label="Estado"><${Select} value=${f.status} onChange=${s('status')} options=${['Espera', 'Realizado', 'Cancelado']} /><//>
+      <div class="field field-wide"><span class="field-label">Exames pedidos</span>
+        ${exRow('tc', 'TC')}${exRow('rmn', 'RM')}${exRow('colono', 'Colonoscopia')}
+        <div class="exam-row"><${Check} checked=${ex.outro} onChange=${(v) => setEx('outro', v)} label="Outro" />${ex.outro && html`<${Input} value=${ex.outroTxt} onInput=${(v) => setF({ ...f, exames: { ...ex, outroTxt: v } })} placeholder="Qual?" />`}</div>
+      </div>
+      <${Field} label="Notas" wide><${TextArea} value=${f.notas} onInput=${s('notas')} /><//>
+      ${f.historico && html`<div class="field field-wide"><span class="field-label">Histórico de discussões</span><pre class="hist">${f.historico}</pre></div>`}
+    </div>
+  <//>`;
+}
+
+// ── Doente da lista de espera (novo / editar) ──────────────────────────────
+export function ListaForm({ close, id, preset }) {
+  const cur = id ? get('lista', id) : null;
+  const [f, setF] = useState(cur ? JSON.parse(JSON.stringify(cur)) : D.novaEntradaLista(preset));
+  const s = set(f, setF);
+  const save = () => {
+    if (!f.processo.trim() || !f.nome.trim()) return toast('Preenche o processo e o nome.', 'warn');
+    const rec = { ...f, processo: f.processo.trim(), nome: D.cleanNome(f.nome), idade: f.idade || (f.dataNasc ? String(ageFromBirth(f.dataNasc)) : '') };
+    if (cur) update('lista', id, rec);
+    else {
+      const dup = list('lista', (e) => e.processo === rec.processo && e.status !== 'Cancelado')[0];
+      if (dup) toast('Atenção: este processo já está na lista de espera.', 'warn');
+      insert('lista', rec);
+    }
+    toast(cur ? 'Alterações guardadas.' : 'Doente inscrito na lista de espera.');
+    close(true);
+  };
+  const apagar = async () => {
+    if (await confirmDialog(`Retirar ${f.nome} da lista de espera? O registo deixa de aparecer em todas as vistas.`, { ok: 'Retirar da lista', danger: true })) {
+      const sala = D.salaOf(cur);
+      if (sala) update('salas', sala.id, { completo: false });
+      remove('lista', id);
+      toast('Doente retirado da lista.');
+      close(true);
+    }
+  };
+  const sala = D.salaOf(f);
+  return html`<${Modal} title=${cur ? 'Dados do doente' : 'Inscrever na lista de espera'} size="xl" onClose=${() => close(false)} footer=${html`
+      ${cur && html`<${Btn} kind="danger-quiet" icon="trash" onClick=${apagar}>Retirar da lista<//>`}
+      <span class="grow"></span>
+      <${Btn} kind="ghost" onClick=${() => close(false)}>Fechar<//>
+      <${Btn} kind="primary" onClick=${save}>Guardar<//>`}>
+    <div class="form-grid form-grid-4">
+      <${Field} label="N.º de processo"><${Input} value=${f.processo} onInput=${s('processo')} inputmode="numeric" /><//>
+      <${Field} label="Nome" className="span-2"><${Input} value=${f.nome} onInput=${s('nome')} /><//>
+      <${Field} label="Lista"><${Seg} small value=${f.lista} onChange=${s('lista')} options=${['Principal', 'Ambulatório']} /><//>
+      <${Field} label="Data de nascimento"><${DateInput} value=${f.dataNasc} onChange=${(v) => setF({ ...f, dataNasc: v, idade: v ? String(ageFromBirth(v)) : f.idade })} /><//>
+      <${Field} label="Idade"><${Input} value=${f.idade} onInput=${s('idade')} inputmode="numeric" /><//>
+      <${Field} label="Tipo de patologia"><${Select} value=${f.tipoPatologia} onChange=${s('tipoPatologia')} options=${choices('tipoPatologia')} placeholder="—" /><//>
+      <${Field} label="Oncológico"><${Seg} small value=${f.oncologico ? 'Sim' : 'Não'} onChange=${(v) => setF({ ...f, oncologico: v === 'Sim' })} options=${['Sim', 'Não']} /><//>
+      <${Field} label="Diagnóstico" className="span-2"><${Input} value=${f.diagnostico} onInput=${s('diagnostico')} /><//>
+      <${Field} label="Cirurgia proposta" className="span-2"><${Input} value=${f.cirurgia} onInput=${s('cirurgia')} /><//>
+      <${Field} label="Tipo de admissão"><${Select} value=${f.tipoAdmissao} onChange=${s('tipoAdmissao')} options=${choices('tipoAdmissao')} /><//>
+      <${Field} label="Prioridade"><${Select} value=${f.prioridade} onChange=${s('prioridade')} options=${choices('prioridade')} /><//>
+      <${Field} label="Estado"><${Select} value=${f.status} onChange=${s('status')} options=${['Espera', 'Marcado', 'Adiado', 'Neoadjuvância', 'Cancelado']} /><//>
+      <${Field} label="Bloco"><div class="static">${sala ? fmt(sala.data, 'wd') + ' · ' + D.salaLabel(sala) : 'Sem bloco'}</div><//>
+      <${Field} label="Data da LIC"><${DateInput} value=${f.dataLIC} onChange=${s('dataLIC')} /><//>
+      <${Field} label="N.º da LIC"><${Input} value=${f.numLIC} onInput=${s('numLIC')} /><//>
+      <${Field} label="Estado da LIC"><${Select} value=${f.estadoLIC} onChange=${s('estadoLIC')} options=${choices('estadoLIC')} /><//>
+      <${Field} label="Pré-operatório"><${DateInput} value=${f.dataPreOp} onChange=${s('dataPreOp')} /><//>
+      <${Field} label="Consulta de estomaterapia"><${Seg} small value=${f.estomaterapia ? 'Sim' : 'Não'} onChange=${(v) => setF({ ...f, estomaterapia: v === 'Sim' })} options=${['Sim', 'Não']} /><//>
+      <${Field} label="Alerta" className="span-3" hint="Aparece destacado no bloco e no secretariado (ex.: anticoagulado, alergias)."><${Input} value=${f.alerta} onInput=${s('alerta')} /><//>
+      <${Field} label="Notas" wide><${TextArea} value=${f.notas} onInput=${s('notas')} /><//>
+    </div>
+  <//>`;
+}
+
+// ── Marcar / remarcar consulta de pré-operatório ────────────────────────────
+export function PreOpDialog({ close, id }) {
+  const e = get('lista', id);
+  const [data, setData] = useState(e?.dataPreOp || D.nextPreop());
+  const [estoma, setEstoma] = useState(!!e?.estomaterapia);
+  const futuras = D.preOpDatasFuturas();
+  const proximas = [0, 1, 2, 3].map((i) => addDays(D.nextPreop(), i * 7));
+  const opts = [...new Set([...proximas, ...futuras.map((x) => x.data)])].sort();
+  const count = (d) => futuras.find((x) => x.data === d)?.n || 0;
+  const save = () => {
+    update('lista', id, { dataPreOp: data, estomaterapia: estoma, preOpMarcado: data === e.dataPreOp ? e.preOpMarcado : false, estomaMarcado: estoma ? e.estomaMarcado : false });
+    toast(data ? `Pré-operatório marcado para ${fmt(data, 'wd')}.` : 'Pré-operatório desmarcado.');
+    close(true);
+  };
+  if (!e) return null;
+  return html`<${Modal} title="Consulta de pré-operatório" size="md" onClose=${() => close(false)} footer=${html`
+      ${e.dataPreOp && html`<${Btn} kind="danger-quiet" onClick=${() => { update('lista', id, { dataPreOp: '', preOpMarcado: false }); close(true); }}>Desmarcar<//>`}
+      <span class="grow"></span>
+      <${Btn} kind="ghost" onClick=${() => close(false)}>Cancelar<//>
+      <${Btn} kind="primary" onClick=${save} disabled=${!data}>Marcar<//>`}>
+    <p class="dialog-pt"><strong>${e.processo}</strong> ${e.nome}</p>
+    <div class="date-picks">
+      ${opts.map((d) => html`<button type="button" class=${'date-pick' + (d === data ? ' on' : '')} onClick=${() => setData(d)}><strong>${fmt(d, 'dm')}</strong><small>${fmt(d, 'wdname').split('-')[0]}</small><span>${count(d)} ${count(d) === 1 ? 'doente' : 'doentes'}</span></button>`)}
+    </div>
+    <div class="form-row">
+      <${Field} label="Outra data"><${DateInput} value=${data} onChange=${setData} /><//>
+      <${Check} checked=${estoma} onChange=${setEstoma} label="Pedir consulta de estomaterapia" />
+    </div>
+  <//>`;
+}
+
+export function openPreOp(id) {
+  return openDialog(PreOpDialog, { id });
+}
+
+// ── Escolher uma data de reunião de grupo ───────────────────────────────────
+export function RgoDateDialog({ close, title = 'Marcar data do grupo', nome, initial }) {
+  const [offset, setOffset] = useState(0);
+  const [data, setData] = useState(initial || '');
+  const datas = D.rgoOptions(6, offset);
+  const n = (d) => D.rgoNaData(d).length;
+  return html`<${Modal} title=${title} size="md" onClose=${() => close(null)} footer=${html`
+      <${Btn} kind="ghost" onClick=${() => close(null)}>Cancelar<//>
+      <${Btn} kind="primary" disabled=${!data} onClick=${() => close(data)}>Marcar ${data ? fmt(data, 'dm') : ''}<//>`}>
+    ${nome && html`<p class="dialog-pt">${nome}</p>`}
+    <div class="date-picks-nav">
+      <${Btn} kind="quiet" small icon="left" title="Semanas anteriores" disabled=${offset <= 0} onClick=${() => setOffset(Math.max(0, offset - 6))} />
+      <div class="date-picks">
+        ${datas.map((d) => html`<button type="button" class=${'date-pick' + (d === data ? ' on' : '')} onClick=${() => setData(d)}><strong>${fmt(d, 'dm')}</strong><small>${fmt(d, 'wdname').split('-')[0]}</small><span>${n(d)} ${n(d) === 1 ? 'doente' : 'doentes'}</span></button>`)}
+      </div>
+      <${Btn} kind="quiet" small icon="right" title="Semanas seguintes" onClick=${() => setOffset(offset + 6)} />
+    </div>
+    <${Field} label="Outra data"><${DateInput} value=${data} onChange=${setData} /><//>
+  <//>`;
+}
+
+export function pickRgoDate(opts) {
+  return openDialog(RgoDateDialog, opts);
+}
+
+// ── Decisão do grupo ────────────────────────────────────────────────────────
+export function DecisionDialog({ close, id }) {
+  const r = get('rgo', id);
+  const [f, setF] = useState({ decisao: r.decisao || '', intuito: r.intuito || '', notas: r.notas || '', tarefa: '', tipoNeoadj: '' });
+  const s = set(f, setF);
+  const acao = f.decisao ? D.acaoDaDecisao(f.decisao, f.intuito) : '';
+  const save = async () => {
+    if (!f.decisao) return toast('Escolhe a decisão.', 'warn');
+    const res = D.aplicarDecisao(r, f);
+    close(true);
+    if (res.aviso) toast(res.aviso, 'warn');
+    if (res.acao === 'lista') {
+      toast('Inscrito na lista de espera como prioritário.');
+      await openPreOp(res.listaId);
+    } else if (res.acao === 'neoadj') {
+      toast('Acrescentado ao seguimento de neoadjuvância.');
+    } else if (res.acao === 'remarcar') {
+      const d = await pickRgoDate({ title: 'Voltar a discutir em', nome: `${r.processo} ${r.nome}` });
+      if (d) { update('rgo', id, { dataGrupo: d, consultaMarcada: false }); toast(`Remarcado para ${fmt(d, 'wd')}.`); }
+    } else toast('Decisão registada.');
+  };
+  const hint = { lista: 'Vai inscrever o doente na lista de espera (prioritário, oncológico) e propor a data de pré-operatório.', neoadj: 'Vai acrescentar o doente ao seguimento de neoadjuvância.', remarcar: 'O doente volta a ficar à espera de grupo; escolhes a nova data a seguir.', concluir: 'A discussão fica fechada.' }[acao];
+  return html`<${Modal} title="Decisão do grupo" size="md" onClose=${() => close(false)} footer=${html`
+      <${Btn} kind="ghost" onClick=${() => close(false)}>Cancelar<//>
+      <${Btn} kind="primary" onClick=${save}>Registar decisão<//>`}>
+    <p class="dialog-pt"><strong>${r.processo}</strong> ${r.nome}<br /><span class="muted">${r.diagnostico}</span></p>
+    <div class="form-grid">
+      <${Field} label="Decisão"><${Select} value=${f.decisao} onChange=${s('decisao')} options=${choices('decisao')} placeholder="—" /><//>
+      <${Field} label="Intuito"><${Select} value=${f.intuito} onChange=${s('intuito')} options=${choices('intuito')} placeholder="—" /><//>
+      ${acao === 'neoadj' && html`<${Field} label="Tipo de neoadjuvância"><${Select} value=${f.tipoNeoadj} onChange=${s('tipoNeoadj')} options=${choices('tipoNeoadj')} placeholder="—" /><//>`}
+      <${Field} label="Notas" wide><${TextArea} value=${f.notas} onInput=${s('notas')} rows=${2} /><//>
+      <${Field} label="Tarefa para a equipa (opcional)" wide hint="Ex.: pedir revisão de lâminas. Aparece em «Para fazer» no Início."><${Input} value=${f.tarefa} onInput=${s('tarefa')} /><//>
+    </div>
+    ${hint && html`<p class="callout small"><${Icon} name="route" />${hint}</p>`}
+  <//>`;
+}
+
+// ── Escolher uma sala de bloco ──────────────────────────────────────────────
+export function PickSalaDialog({ close, listaId }) {
+  const e = get('lista', listaId);
+  const t = today();
+  const salas = list('salas', (s) => s.data >= t).sort((a, b) => a.data.localeCompare(b.data) || String(a.local).localeCompare(b.local));
+  return html`<${Modal} title="Escolher sala" size="md" onClose=${() => close(null)} footer=${html`<${Btn} kind="ghost" onClick=${() => close(null)}>Cancelar<//>`}>
+    <p class="dialog-pt"><strong>${e.processo}</strong> ${e.nome}<br /><span class="muted">${e.cirurgia || e.diagnostico}</span></p>
+    ${salas.length === 0 ? html`<p class="muted">Não há salas futuras marcadas. Cria-as em Bloco operatório → Salas.</p>` : html`<ul class="pick-list">
+      ${salas.map((s) => {
+        const n = D.doentesDaSala(s.id).length;
+        return html`<li><button type="button" disabled=${s.id === e.salaId} onClick=${() => close(s.id)}>
+          <strong>${fmt(s.data, 'wd')}</strong><span>${D.salaLabel(s)}</span><span class="muted">${n} ${n === 1 ? 'doente' : 'doentes'}${s.completo ? ' · completo' : ''}</span>
+        </button></li>`;
+      })}
+    </ul>`}
+  <//>`;
+}
+
+export function pickSala(listaId) {
+  return openDialog(PickSalaDialog, { listaId });
+}
+
+export function estadoLicChip(e) {
+  const v = e.estadoLIC;
+  if (v === 'Transferido (vale)') return html`<${Chip} tone="risk">Vale emitido<//>`;
+  if (v === 'Readmitido') return html`<${Chip} tone="ok">Readmitido<//>`;
+  if (v === 'Sem LIC') return html`<${Chip} tone="warn">Sem LIC<//>`;
+  return null;
+}
