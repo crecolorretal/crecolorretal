@@ -1,6 +1,6 @@
 # Percurso do doente · Cirurgia Colorretal (HGO)
 
-App web da equipa de Cirurgia Colorretal para gerir o percurso do doente oncológico, desde a reunião de grupo até à histologia. É independente dos serviços institucionais: o código está alojado no GitHub Pages e os dados ficam, **encriptados**, no OneDrive da conta Outlook da equipa.
+App web da equipa de Cirurgia Colorretal para gerir o percurso do doente oncológico, desde a primeira consulta até ao follow-up, com a estatística de tempos, morbimortalidade e sobrevida. É independente dos serviços institucionais: o código está alojado no GitHub Pages e os dados ficam, **encriptados**, no OneDrive da conta Outlook da equipa.
 
 Foi reconstruída a partir das apps Power Apps *HB-Colorectal* e *HB-Sec* do Hospital de Braga (mesma estrutura de listas e a mesma lógica), com um design novo e sem nenhum dado de doentes do HB.
 
@@ -12,15 +12,20 @@ Foi reconstruída a partir das apps Power Apps *HB-Colorectal* e *HB-Sec* do Hos
 
 | Módulo | O que faz |
 |---|---|
-| **Reunião de grupo** | Doentes por marcar, com exames pedidos e datas. A reunião do dia regista a decisão e o intuito. Segundo a decisão: **Cirurgia** inscreve o doente na lista de espera (prioritário, oncológico) e propõe logo o pré-operatório; **Neoadjuvância** passa-o para o seguimento; **Exames/Remarcar** volta a marcá-lo noutra data. Inclui relatório do grupo (texto formatado), histórico, impressão e email para o secretariado. |
-| **Neoadjuvância** | Data de fim do tratamento → cálculo automático da consulta, do reestadiamento, do pré-op e da janela cirúrgica (TNT à parte). Pedido de consulta por email e marcação no grupo pós-neoadjuvância. |
-| **Lista de espera** | Ordenada pela LIC, com filtros (estado, prioridade, patologia, pré-op, oncológico, **risco de vale**), data do vale, estado da LIC, alerta e notas. Impressão, email e exportação CSV. |
-| **Pré-operatório** | Consulta do dia, estomaterapia, alertas, informação para o doente levar para casa (imprimível) e lista para o secretariado. |
+| **Consulta** | Ficha do doente (género, data de nascimento e idade, data do diagnóstico, segmento e CID-10, distância à margem anal, cTNM, MRF e EMVI na RM), data da 1.ª consulta e motivo. Doentes vistos em consulta que ainda precisam de estadiamento, separados em **Recto e canal anal** (com RM pélvica) e **Cólon**: colonoscopia com biópsias, análises e marcadores, revisão de lâminas, TC TAP (e RM pélvica no recto), consentimento e LIC. Cada exame tem um estado (por pedir → pedido → marcado → feito, ou não necessário), datas e resultado. **Quando está tudo feito, o doente passa sozinho para a reunião de grupo seguinte**, levando os resultados para o relatório. Se o grupo decidir **Exames**, volta à Consulta com os exames pedidos e regressa ao grupo quando estiverem feitos. Se a decisão for **Cirurgia**, entra na lista de espera com a data e o n.º da LIC e a data do consentimento. |
+| **Reunião de grupo** | Doentes por marcar, com exames pedidos e datas. A reunião do dia regista a decisão e o intuito. Segundo a decisão: **Cirurgia** inscreve o doente na lista de espera (prioritário, oncológico) e propõe logo o pré-operatório; **Neoadjuvância** passa-o para o seguimento; **Exames** devolve-o à Consulta (ou ao Reestadiamento) com os exames pedidos; **Oncologia (adjuvância)** e **Follow-up** passam-no ao Follow-up; **Remarcar** volta a marcá-lo noutra data. Inclui relatório do grupo (texto formatado), histórico, impressão e email para o secretariado. |
+| **Neoadjuvância** | Radioterapia (esquema, dose em Gy, frações, início e fim) e quimioterapia (esquema, ciclos, início e fim). Do fim do tratamento calcula a consulta, o reestadiamento, o pré-op e a janela cirúrgica (TNT à parte). Pedido de consulta por email. |
+| **Reestadiamento** | Exames após a neoadjuvância (RM pélvica, TC TAP, retoscopia, CEA), ycTNM, resposta clínica, MRF e mrTRG. Quando estão feitos, o doente volta sozinho ao grupo (discussão pós-neoadjuvância). |
+| **Lista de espera** | Ordenada pela LIC, só com a marcação de bloco; filtros (estado, prioridade, patologia, oncológico, **risco de vale**), data do vale, estado da LIC, alerta e notas. Impressão, email e exportação CSV. |
+| **Pré-operatório** | Doentes com bloco marcado nas próximas 4 semanas (configurável), agrupados por dia de cirurgia, com quatro verificações: **consentimento, análises com coagulação, ECG e RX de tórax**. Destaca a vermelho quem é operado nos próximos 7 dias sem tudo feito. Informação para casa imprimível e lista de pendentes para o secretariado. |
 | **Bloco operatório** | Salas da equipa (calendário, repetição semanal, cirurgiões) e programação de cada sala: ordem, tipo de admissão, processo pronto, mudar de sala, desmarcar, plano operatório impresso ou por email. As alterações a menos de 8 dias geram tarefas para o secretariado, como no HB. |
-| **Pós-operatório** | Salas que já passaram: **Operado** (com ou sem histologia) ou **Adiado** (com motivo, para a estatística). |
-| **Histologia** | Operados à espera de resultado → levar ao grupo pós-operatório ou passar a seguimento em consulta. |
+| **Pós-operatório** | Salas que já passaram: **Operado** ou **Adiado** (com motivo). Registo operatório: ASA, procedimentos em **ICD-10-PCS**, abordagem, anastomose (tipo, técnica, configuração), estoma, duração, alta, complicações (deiscência, infeção da ferida, hemorragia, reintervenção, drenagem radiológica, outras) e **Clavien-Dindo**. Reintervenções com a cirurgia feita e o código ICD-10-PCS. Separadores de complicações e reintervenções. |
+| **Histologia** | pTNM/ypTNM com **estádio AJCC 8.ª ed. calculado**, gânglios isolados e positivos, EMVI, invasão linfovascular e perineural, radicalidade (R0/R1/R2), margem circunferencial e distal, qualidade do mesorreto/mesocólon, TRG e MMR. Ao levar ao grupo, a cirurgia, as complicações e a histologia entram no relatório. |
+| **Follow-up** | Entram pela decisão do grupo pós-operatório (**Oncologia (adjuvância)** ou **Follow-up**) ou à mão (doentes antigos). Estado (vivo sem doença, vivo com doença, falecido, perdido), tempo desde a cirurgia, última e próxima consulta, recidiva local, metástases (data e local), óbito (data e causa) e adjuvância (esquema e datas). Alerta de consultas em atraso. |
 
-**Apoio:** Secretariado (agendamentos com datas de anestesia, análises, ECG e contacto; consultas de grupo e de pré-op; tarefas), Internamento, Textos e documentos (modelos e consentimento informado imprimível), Ferramentas (IMC, MUST, ECOG, ASA, Clavien-Dindo, limpar texto colado de PDFs), Equipa, Estatística (produção por tipo de sala, adiamentos, lista de espera, grupo) e Definições (todas as listas, os dias e os prazos são editáveis).
+**Apoio:** Doentes (lista de todos os doentes com a ficha e a cronologia do percurso; carregar no nome de um doente em qualquer ecrã abre a ficha), Secretariado (agendamentos com datas de anestesia, análises, ECG e contacto; consultas de grupo e de pré-op; tarefas), Internamento, Textos e documentos (modelos e consentimento informado imprimível), Ferramentas (IMC, MUST, ECOG, ASA, Clavien-Dindo, limpar texto colado de PDFs), Equipa, Estatística e Definições (todas as listas, os dias e os prazos são editáveis).
+
+**Estatística:** produção por tipo de sala, adiamentos, lista de espera e grupo; **tempos do percurso** (1.ª consulta → estadiamento → grupo → neoadjuvância/cirurgia → grupo pós-operatório → adjuvância, e diagnóstico → última consulta), com mediana, P25–P75, média e mínimo–máximo; **morbimortalidade** (complicações, Clavien-Dindo ≥ III, deiscência, conversão, duração, internamento, mortalidade a 30 e 90 dias) e qualidade da histologia (gânglios, R0, CRM, meso, resposta completa); **sobrevida** global, mortalidade e sobrevida livre de doença a 1, 2, 3, 4 e 5 anos (Kaplan-Meier com IC 95 %, curvas, filtros por localização, estádio e ano). **Exportação de tudo para Excel** (.xlsx), com uma folha por módulo, uma linha por doente pronta para SPSS/R e opção de anonimizar.
 
 ## Como guarda os dados
 
@@ -29,6 +34,12 @@ Foi reconstruída a partir das apps Power Apps *HB-Colorectal* e *HB-Sec* do Hos
 - **Sem ligação:** continua a funcionar com a cópia do dispositivo e envia as alterações quando a ligação voltar.
 - **Cópias:** uma por dia no OneDrive (60 dias), mais cópias encriptadas que se podem descarregar e importar.
 - **Emails** enviados pela conta da equipa (Microsoft Graph). Nos modos locais, o conteúdo é copiado e abre-se o programa de email.
+
+## Diferenças em relação às apps do HB
+
+- **Substituído:** o envio pelo Outlook do Power Apps passou a ser feito pela conta da equipa. As ligações fixas do HB (PCE, eResults, SClínico de Braga) passaram a ser atalhos configuráveis com `{processo}`. A app externa de internamento deu lugar a um módulo próprio. A app do secretariado (que servia vários grupos) foi integrada como módulo, só para esta equipa.
+- **Não portado:** listas de outros grupos do HB (Grupos 1, 3 e 4, Bariátrica, Pequena Cirurgia, IMACIRON), impressos próprios do HB (CI vídeo, IMP_UCA, IMP_BOP) e as listas de registo anual do Centro de Referência (não eram usadas em nenhum ecrã).
+- **Novo:** ficha do doente, módulo «Consulta» (doentes em estudo antes do grupo), reestadiamento, registo operatório com ICD-10-PCS, histologia estruturada, follow-up, estatística de tempos e sobrevida, exportação para Excel, pré-operatório por lista de verificação, encriptação, sincronização entre dispositivos com fusão por campo, cópias diárias, autoria de cada alteração, repetição semanal de salas, cronologia visual da neoadjuvância, ASA e Clavien-Dindo, exportações CSV, versão para telemóvel.
 
 ## Estrutura (para quem a for manter)
 
@@ -39,7 +50,11 @@ app/main.js           estrutura, menu e rotas (#/rgo, #/lista, …)
 app/store.js          base de dados em memória, fusão, gravação local/OneDrive
 app/onedrive.js       login (MSAL), ficheiro no OneDrive, envio de emails (Graph)
 app/crypto.js         encriptação (WebCrypto)
-app/domain.js         regras do circuito (decisões, vale, bloco, pós-op, neoadjuvância)
+app/domain.js         regras do circuito (decisões, vale, bloco, pós-op, neoadjuvância, ficha, follow-up)
+app/clinico.js        referências clínicas (CID-10, ICD-10-PCS, TNM/estádio AJCC, Clavien-Dindo…)
+app/analise.js        datas do percurso, intervalos, Kaplan-Meier, morbimortalidade
+app/exportar.js       exportação para Excel (folhas e dicionário de variáveis)
+app/xlsx.js           escritor de .xlsx sem bibliotecas externas
 app/defaults.js       opções iniciais, textos-modelo e dados de demonstração
 app/views/*.js        um ficheiro por módulo
 app/ui/               componentes e ícones

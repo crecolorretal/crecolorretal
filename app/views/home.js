@@ -33,18 +33,20 @@ export function TaskList({ destino, title = 'Para fazer' }) {
 
 function Route() {
   const rgo = D.nextRgo();
-  const pre = D.nextPreop();
   const t = today();
   const lim = addDays(t, 14);
   const stations = [
+    { n: D.estudosAtivos().length, label: 'Consulta', sub: 'a completar exames', href: 'estudo' },
     { n: D.rgoPorMarcar().length, label: 'Por marcar no grupo', sub: 'sem data de reunião', href: 'rgo', q: { tab: 'marcar' } },
     { n: D.rgoNaData(rgo).length, label: 'Reunião de grupo', sub: fmt(rgo, 'wd'), href: 'rgo', q: { tab: 'reuniao' } },
-    { n: list('neoadj', (x) => !x.dataGrupo).length, label: 'Em neoadjuvância', sub: 'até nova discussão', href: 'neoadjuvancia' },
+    { n: list('neoadj', D.neoEmCurso).length, label: 'Em neoadjuvância', sub: 'em tratamento', href: 'neoadjuvancia' },
+    { n: D.reestAtivos().length, label: 'Reestadiamento', sub: 'exames após neoadjuvância', href: 'reestadiamento' },
     { n: D.ativosNaLista().filter((e) => !e.salaId).length, label: 'Lista de espera', sub: 'sem bloco marcado', href: 'lista' },
-    { n: D.preOpNaData(pre).length, label: 'Pré-operatório', sub: fmt(pre, 'wd'), href: 'preop' },
+    { n: D.preopPendentes().length, label: 'Pré-operatório', sub: `por completar (${config().preopSemanas || 4} sem.)`, href: 'preop' },
     { n: list('lista', (e) => { const s = D.salaOf(e); return s && s.data > t && s.data <= lim; }).length, label: 'Bloco', sub: 'próximas 2 semanas', href: 'bloco' },
     { n: D.posOpPendentes().length, label: 'Pós-operatório', sub: 'por registar', href: 'posop', alert: true },
-    { n: list('operados', (o) => o.histologiaPendente).length, label: 'Histologia', sub: 'a aguardar', href: 'histologia' }
+    { n: list('operados', (o) => o.histologiaPendente).length, label: 'Histologia', sub: 'a aguardar', href: 'histologia' },
+    { n: list('followup', D.fuEmAtraso).length, label: 'Follow-up', sub: 'consultas em atraso', href: 'followup', q: { tab: 'atraso' }, alert: true }
   ];
   return html`<section class="route" aria-label="Percurso do doente">
     <ol class="route-line">
@@ -69,8 +71,16 @@ function Alerts() {
   const semana = addDays(t, 7);
   const salasVazias = list('salas', (s) => s.data > t && s.data <= semana && D.doentesDaSala(s.id).length === 0);
   const neoSemFim = list('neoadj', (n) => !n.dataGrupo && !n.dataFim).length;
+  const estudos = D.estudosAtivos().map((e) => D.progressoEstudo(e));
+  const porPedir = estudos.reduce((n, p) => n + p.porPedir, 0);
+  const atrasados = estudos.reduce((n, p) => n + p.atrasados, 0);
+  const semana7 = addDays(today(), 7);
+  const preopUrgente = D.preopPendentes().filter((e) => D.salaOf(e).data <= semana7).length;
   const items = [
     semDecisao && { tone: 'risk', text: `Falta registar a decisão do grupo em ${semDecisao} ${semDecisao === 1 ? 'doente' : 'doentes'}`, href: 'rgo?tab=reuniao&semdecisao=1' },
+    atrasados && { tone: 'warn', text: `${atrasados} ${atrasados === 1 ? 'exame pedido há muito tempo' : 'exames pedidos há muito tempo'} em doentes da Consulta`, href: 'estudo?f=atrasados' },
+    porPedir && { tone: 'warn', text: `${porPedir} ${porPedir === 1 ? 'exame por pedir' : 'exames por pedir'} em doentes da Consulta`, href: 'estudo?f=porpedir' },
+    preopUrgente && { tone: 'risk', text: `${preopUrgente} ${preopUrgente === 1 ? 'doente operado' : 'doentes operados'} nos próximos 7 dias com o pré-operatório incompleto`, href: 'preop?f=pendentes' },
     risco && { tone: 'risk', text: `${risco} ${risco === 1 ? 'doente' : 'doentes'} em risco de vale cirúrgico sem bloco`, href: 'lista?risco=1' },
     salasVazias.length && { tone: 'warn', text: `${salasVazias.length} ${salasVazias.length === 1 ? 'sala' : 'salas'} da próxima semana sem doentes`, href: 'bloco' },
     adiados && { tone: 'warn', text: `${adiados} ${adiados === 1 ? 'doente adiado' : 'doentes adiados'} à espera de nova data`, href: 'lista?estado=Adiado' },

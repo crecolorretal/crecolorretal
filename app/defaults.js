@@ -1,6 +1,8 @@
+import { SEGMENTOS, estadioTNM, PCS_FREQUENTES } from './clinico.js';
+
 // Valores iniciais. Tudo isto é editável em Definições dentro da app.
 
-export const COLLECTIONS = ['rgo', 'lista', 'salas', 'operados', 'neoadj', 'tarefas', 'adiamentos', 'pessoas', 'textos', 'internamento', 'config'];
+export const COLLECTIONS = ['doentes', 'estudo', 'exames', 'rgo', 'lista', 'salas', 'operados', 'neoadj', 'followup', 'tarefas', 'adiamentos', 'pessoas', 'textos', 'internamento', 'config'];
 
 export const TIPO_SALA_LABEL = { M: 'Manhã', T: 'Tarde', MT: 'Dia inteiro' };
 
@@ -8,7 +10,16 @@ export const ACOES_DECISAO = {
   concluir: 'Fechar discussão',
   lista: 'Inscrever na lista de espera',
   neoadj: 'Iniciar seguimento de neoadjuvância',
-  remarcar: 'Voltar a discutir noutra data'
+  remarcar: 'Voltar a discutir noutra data',
+  estudo: 'Voltar à Consulta (pedir exames)',
+  oncologia: 'Consulta de Oncologia + follow-up',
+  followup: 'Passar a follow-up'
+};
+
+// Itens acrescentados em versões novas: entram nas listas mesmo que já tenham sido editadas em Definições.
+export const NOVOS_ITENS = {
+  decisao: ['Oncologia (adjuvância)', 'Follow-up'],
+  tipoExame: ['Retoscopia / colonoscopia']
 };
 
 const INFO_DOMICILIO = `<p><strong>No dia antes da cirurgia</strong></p>
@@ -34,16 +45,22 @@ export function defaultConfig() {
     logo: '',
     rgoWeekday: 3,
     preopWeekday: 5,
+    preopSemanas: 4,
     consultaWeekday: 4,
     vale: { dias: 135, alertaNormal: 90, alertaPrioritario: 20 },
+    estudo: { alertaExameDias: 21, alertaTotalDias: 42, paraGrupo: 'proxima' },
+    followup: { alertaMeses: 6 },
     neoadj: { tntSemanas: 4, consultaSemanas: 6, reestadiamentoSemanas: 8, preopSemanas: 9, cirurgiaMinSemanas: 10, cirurgiaMaxSemanas: 12 },
     choices: {
       tipoPatologia: ['Cólon', 'Recto', 'Canal anal', 'Proctologia', 'Parede abdominal', 'Outra'],
+      tipoExame: ['Colonoscopia (com biópsias)', 'Análises e marcadores (CEA)', 'Revisão de lâminas', 'TC TAP', 'RM pélvica', 'Consentimento', 'LIC', 'Retoscopia / colonoscopia', 'Ecoendoscopia retal', 'Colonografia por TC', 'PET-TC', 'Avaliação cardiológica', 'Outro'],
+      motivoConsulta: ['Rectorragias', 'Alteração do trânsito intestinal', 'Anemia ferropénica', 'PSOF positiva (rastreio)', 'Lesão em colonoscopia', 'Achado em TC', 'Dor abdominal', 'Emagrecimento', 'Tenesmo / dor anal', 'Suboclusão / oclusão'],
+      origemEstudo: ['Consulta externa', 'Rastreio (PSOF)', 'Centro de saúde', 'Gastrenterologia', 'Urgência', 'Outro hospital', 'Outra'],
       tipoAdmissao: ['Convencional', 'Ambulatório'],
       prioridade: ['Normal', 'Prioritário', 'Muito prioritário'],
       estadoLIC: ['Ativa', 'Sem LIC', 'Transferido (vale)', 'Readmitido'],
       tipoRgo: ['1.ª discussão', 'Pós-operatório', 'Remarcação', 'Pós-neoadjuvância', 'Recidiva', 'Outro'],
-      decisao: ['Cirurgia', 'Neoadjuvância', 'Exames', 'Remarcar', 'QT paliativa', 'Vigilância', 'Cuidados paliativos', 'Outra'],
+      decisao: ['Cirurgia', 'Neoadjuvância', 'Exames', 'Remarcar', 'Oncologia (adjuvância)', 'Follow-up', 'QT paliativa', 'Vigilância', 'Cuidados paliativos', 'Outra'],
       intuito: ['Curativo', 'Paliativo', 'Neoadjuvante', 'Adjuvante'],
       tipoNeoadj: ['TNT', 'QRT longa', 'RT curta', 'QT'],
       presencial: ['Presencial', 'Não presencial'],
@@ -58,8 +75,11 @@ export function defaultConfig() {
     acoesDecisao: {
       'Cirurgia': 'lista',
       'Neoadjuvância': 'neoadj',
-      'Exames': 'remarcar',
-      'Remarcar': 'remarcar'
+      'Exames': 'estudo',
+      'Remarcar': 'remarcar',
+      'Oncologia (adjuvância)': 'oncologia',
+      'Follow-up': 'followup',
+      'Vigilância': 'followup'
     },
     intuitoNeoadj: 'Neoadjuvante',
     links: [
@@ -72,6 +92,29 @@ export function defaultConfig() {
     emailsExtra: ''
   };
 }
+
+// Exames propostos ao criar um doente na Consulta, segundo a localização (podem tirar-se ou juntar-se outros).
+export const EXAMES_PADRAO = {
+  'Cólon': ['Colonoscopia (com biópsias)', 'Análises e marcadores (CEA)', 'Revisão de lâminas', 'TC TAP', 'Consentimento', 'LIC'],
+  'Recto': ['Colonoscopia (com biópsias)', 'Análises e marcadores (CEA)', 'Revisão de lâminas', 'TC TAP', 'RM pélvica', 'Consentimento', 'LIC'],
+  'Canal anal': ['Análises e marcadores (CEA)', 'Revisão de lâminas', 'TC TAP', 'RM pélvica', 'Consentimento', 'LIC'],
+  '': ['Colonoscopia (com biópsias)', 'Análises e marcadores (CEA)', 'Revisão de lâminas', 'TC TAP', 'Consentimento', 'LIC']
+};
+
+// Exames do reestadiamento após neoadjuvância.
+export const EXAMES_REEST = {
+  'Recto': ['RM pélvica', 'TC TAP', 'Retoscopia / colonoscopia', 'Análises e marcadores (CEA)'],
+  'Canal anal': ['RM pélvica', 'TC TAP', 'Retoscopia / colonoscopia', 'Análises e marcadores (CEA)'],
+  '': ['TC TAP', 'Retoscopia / colonoscopia', 'Análises e marcadores (CEA)']
+};
+
+export const ESTADOS_EXAME = [
+  { value: 'por pedir', label: 'Por pedir' },
+  { value: 'pedido', label: 'Pedido' },
+  { value: 'marcado', label: 'Marcado' },
+  { value: 'realizado', label: 'Feito' },
+  { value: 'dispensado', label: 'Não necessário' }
+];
 
 export const DEFAULT_TEXTOS = [
   {
@@ -120,7 +163,7 @@ export function demoData(uid, td, addDays, nextWeekday) {
   const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
   const nome = () => `${pick(NOMES)} ${pick(APELIDOS)} ${pick(APELIDOS)}`;
   const proc = () => String(1000000 + Math.floor(rnd() * 8999999));
-  const out = { rgo: [], lista: [], salas: [], operados: [], neoadj: [], tarefas: [], adiamentos: [], pessoas: [], textos: [], internamento: [] };
+  const out = { doentes: [], estudo: [], exames: [], rgo: [], lista: [], salas: [], operados: [], neoadj: [], followup: [], tarefas: [], adiamentos: [], pessoas: [], textos: [], internamento: [] };
 
   const pessoas = [
     ['Dr. Pedro Fictício', 'PF', 'Especialista'], ['Dr.ª Marta Exemplo', 'ME', 'Especialista'], ['Dr. Nuno Teste', 'NT', 'Especialista'],
@@ -128,6 +171,22 @@ export function demoData(uid, td, addDays, nextWeekday) {
   ];
   for (const [n, a, t] of pessoas) out.pessoas.push({ id: uid(), nome: n, abreviatura: a, email: '', tipo: t, ativo: true });
   const esp = out.pessoas.filter((p) => p.tipo === 'Especialista').map((p) => p.id);
+
+  const med = out.pessoas.find((p) => p.tipo === 'Interno (IFE)')?.id || '';
+  const estudos = [
+    ['Suspeita de neoplasia do recto médio', 'Recto', 'Rastreio (PSOF)', 18, 'Rectorragias e tenesmo', { 'Colonoscopia (com biópsias)': ['realizado', 16, 14, 12, 'Lesão vegetante a 8 cm da margem anal, estenosante'], 'Revisão de lâminas': ['realizado', 12, 12, 12, 'Confirmado adenocarcinoma'], 'TC TAP': ['marcado', 10, -3, 0, ''], 'RM pélvica': ['pedido', 10, 0, 0, ''], 'Análises e marcadores (CEA)': ['realizado', 10, 9, 9, '3,1 ng/mL'], 'Consentimento': ['por pedir', 0, 0, 0, ''], 'LIC': ['por pedir', 0, 0, 0, ''] }],
+    ['Lesão do cólon ascendente em colonoscopia', 'Cólon', 'Gastrenterologia', 9, 'Lesão em colonoscopia', { 'Colonoscopia (com biópsias)': ['realizado', 9, 9, 9, 'Lesão ulcerada do ascendente; restante cólon sem lesões'], 'Revisão de lâminas': ['pedido', 9, 0, 0, ''], 'TC TAP': ['pedido', 8, 0, 0, ''], 'Análises e marcadores (CEA)': ['por pedir', 0, 0, 0, ''] }],
+    ['Anemia ferropénica + PSOF positiva', 'Cólon', 'Centro de saúde', 31, 'Anemia ferropénica', { 'Colonoscopia (com biópsias)': ['pedido', 30, 0, 0, ''], 'Revisão de lâminas': ['por pedir', 0, 0, 0, ''], 'TC TAP': ['por pedir', 0, 0, 0, ''], 'Análises e marcadores (CEA)': ['realizado', 28, 27, 27, '12 ng/mL'] }],
+    ['Adenocarcinoma do sigmoide (biópsia externa)', 'Cólon', 'Outro hospital', 20, 'Alteração do trânsito intestinal', { 'Colonoscopia (com biópsias)': ['realizado', 20, 20, 19, 'Lesão do sigmoide a 25 cm'], 'Revisão de lâminas': ['realizado', 20, 19, 19, 'Confirmado adenocarcinoma'], 'TC TAP': ['realizado', 18, 6, 6, 'Sem doença à distância'], 'Análises e marcadores (CEA)': ['realizado', 18, 15, 15, '2,4 ng/mL'], 'Consentimento': ['realizado', 20, 20, 20, ''], 'LIC': ['por pedir', 0, 0, 0, ''] }]
+  ];
+  for (const [dx, pat, origem, diasConsulta, motivo, exames] of estudos) {
+    const id = uid();
+    out.estudo.push({ id, processo: proc(), nome: nome(), idade: String(55 + Math.floor(rnd() * 30)), dataConsulta: addDays(td, -diasConsulta), motivo, origem, medicoId: med, tipoPatologia: pat, suspeita: dx, notas: '', alerta: '', estado: 'Em estudo', rgoId: '', motivoSaida: '' });
+    let ordem = 1;
+    for (const [tipo, [estado, p, m, r, resultado]] of Object.entries(exames)) {
+      out.exames.push({ id: uid(), estudoId: id, tipo, estado, ordem: ordem++, dataPedido: p ? addDays(td, -p) : '', dataMarcada: estado === 'marcado' ? addDays(td, -m) : (m ? addDays(td, -m) : ''), dataRealizado: r ? addDays(td, -r) : '', resultado });
+    }
+  }
 
   const rgoNext = nextWeekday(3, td);
   for (let i = 0; i < 9; i++) {
@@ -166,7 +225,7 @@ export function demoData(uid, td, addDays, nextWeekday) {
       id: uid(), lista: pat === 'Proctologia' ? 'Ambulatório' : 'Principal', processo: proc(), nome: nome(), idade: String(45 + Math.floor(rnd() * 40)), dataNasc: '',
       tipoPatologia: pat, diagnostico: dx, cirurgia: cir, tipoAdmissao: pat === 'Proctologia' ? 'Ambulatório' : 'Convencional', oncologico: onc,
       prioridade: onc ? 'Prioritário' : 'Normal', dataLIC: lic, numLIC: '', estadoLIC: i === 15 ? 'Transferido (vale)' : 'Ativa',
-      dataPreOp: i >= 7 && i < 10 ? addDays(nextWeekday(5, td), -14) : i < 7 || i === 11 ? nextWeekday(5, td) : '', preOpMarcado: i < 4, estomaterapia: dx.includes('recto'), estomaMarcado: false,
+      dataPreOp: '', consentimento: i < 5 ? addDays(td, -20) : '', preopAnalises: i < 3 ? addDays(td, -6) : '', preopEcg: i < 4 ? addDays(td, -6) : '', preopRx: i < 2 ? addDays(td, -5) : '', preOpMarcado: i < 4, estomaterapia: dx.includes('recto'), estomaMarcado: false,
       status, salaId, ordem, processoAdmin: i % 2 === 0 && i < 7, agendado: i < 3, alerta: i === 2 ? 'Anticoagulado – suspender' : '', notas: '',
       sec: { anestesia: i < 3 ? addDays(td, -5) : '', analises: '', ecg: '', contacto: i < 3 ? addDays(td, -2) : '', notas: '' }, rgoId: ''
     });
@@ -190,7 +249,161 @@ export function demoData(uid, td, addDays, nextWeekday) {
   out.tarefas.push({ id: uid(), texto: 'Preparar reunião de morbimortalidade do mês', destino: 'equipa', feito: false, processo: '' });
   out.tarefas.push({ id: uid(), texto: 'Confirmar vaga de UCI para a sala de terça', destino: 'secretariado', feito: false, processo: '' });
 
+  demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc });
   out.internamento.push({ id: uid(), processo: proc(), nome: nome(), idade: '71', sexo: 'F', dataInt: addDays(td, -4), enfermaria: 'Cirurgia A', cama: '12', tipoAdmissao: 'Programada', motivo: 'Neoplasia do sigmoide', cirurgia: 'Sigmoidectomia laparoscópica', atb: '', antecedentes: '', plano: 'Dieta líquida; levante', notas: '', alta: false, dataAlta: '', estadoAlta: '', reinternamento: false });
   out.internamento.push({ id: uid(), processo: proc(), nome: nome(), idade: '64', sexo: 'M', dataInt: addDays(td, -1), enfermaria: 'Cirurgia A', cama: '7', tipoAdmissao: 'Urgente', motivo: 'Oclusão intestinal', cirurgia: '', atb: '', antecedentes: '', plano: 'SNG; vigiar', notas: '', alta: false, dataAlta: '', estadoAlta: '', reinternamento: false });
   return out;
 }
+
+// ── Coorte fictícia já operada (2020–2026), para a estatística e o follow-up terem conteúdo na demonstração ──
+function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
+  const between = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+  const chance = (p) => rnd() < p;
+  const exp = (lambda) => -Math.log(1 - rnd()) / lambda; // anos
+  const yrs = (y) => Math.round(y * 365.25);
+  const pcs = (c) => ({ c, d: PCS_FREQUENTES.find(([k]) => k === c)?.[1] || '' });
+  const disc = (data, decisao, intuito, tipo) => ({ data, decisao, intuito, tipo });
+  const PROC_COLON = {
+    'Cego': ['Hemicolectomia direita', 'F', 'Ileocólica'], 'Cólon ascendente': ['Hemicolectomia direita', 'F', 'Ileocólica'],
+    'Ângulo hepático': ['Hemicolectomia direita alargada', 'F', 'Ileocólica'], 'Cólon transverso': ['Colectomia transversa', 'L', 'Colocólica'],
+    'Ângulo esplénico': ['Hemicolectomia esquerda', 'G', 'Colocólica'], 'Cólon descendente': ['Hemicolectomia esquerda', 'G', 'Colocólica'],
+    'Sigmoide': ['Sigmoidectomia', 'N', 'Colorretal']
+  };
+  const N = 42;
+  for (let i = 0; i < N; i++) {
+    const processo = proc(), nm = nome();
+    const loc = i % 11 === 10 ? 'Canal anal' : chance(0.42) ? 'Recto' : 'Cólon';
+    const segs = loc === 'Cólon' ? Object.keys(PROC_COLON) : loc === 'Recto' ? ['Junção rectossigmoideia', 'Recto superior', 'Recto médio', 'Recto inferior'] : ['Canal anal'];
+    const seg = pick(segs);
+    const cid = (SEGMENTOS[loc].find(([x]) => x === seg) || [])[1] || '';
+    const genero = /^(Maria|Ana|Rosa|Fernanda|Isabel|Teresa|Helena|Glória|Lurdes|Conceição) /.test(nm) ? 'F' : 'M';
+    const idade = between(46, 86);
+    const diag = addDays(td, -between(150, 2250));
+    const dataNasc = addDays(diag, -yrs(idade) - between(0, 330));
+    const dist = loc === 'Recto' ? String(seg === 'Recto inferior' ? between(2, 6) : seg === 'Recto médio' ? between(6, 11) : between(11, 15)) : loc === 'Canal anal' ? '1' : '';
+    // estádio "verdadeiro" da doença
+    const st = rnd();
+    const T = st < 0.18 ? pick(['T1', 'T2']) : st < 0.5 ? pick(['T3', 'T3', 'T4a']) : st < 0.9 ? pick(['T2', 'T3', 'T3', 'T4a', 'T4b']) : pick(['T3', 'T4a']);
+    const Nn = st < 0.5 ? 'N0' : st < 0.9 ? pick(['N1a', 'N1b', 'N1b', 'N2a', 'N2b']) : pick(['N1b', 'N2a']);
+    const M = st < 0.9 ? 'M0' : 'M1a';
+    const consulta = addDays(diag, between(8, 28));
+    const estad = addDays(consulta, between(12, 38));
+    const grupo1 = addDays(estad, between(2, 9));
+    const neo = loc === 'Recto' && seg !== 'Junção rectossigmoideia' && (T !== 'T1' && T !== 'T2' || Nn !== 'N0') && chance(0.75);
+    const tnt = neo && chance(0.35);
+    out.doentes.push({
+      id: 'p-' + processo, processo, nome: nm, genero, dataNasc, dataDiagnostico: diag, dataPrimeiraConsulta: consulta, localizacao: loc, segmento: seg, cid10: cid,
+      distanciaMA: dist, cT: 'c' + (T === 'T4b' ? 'T4b' : T), cN: Nn === 'N0' ? 'cN0' : /N2/.test(Nn) ? 'cN2' : 'cN1', cM: M === 'M0' ? 'cM0' : 'cM1a',
+      mrf: loc === 'Recto' ? (T.startsWith('T4') ? 'Invadida' : chance(0.3) ? 'Ameaçada (≤ 1 mm)' : 'Livre') : '', mrEmvi: loc === 'Recto' ? (chance(0.25) ? 'Sim' : 'Não') : '', notas: ''
+    });
+    const eid = uid();
+    out.estudo.push({ id: eid, fase: 'inicial', processo, nome: nm, idade: String(idade), dataConsulta: consulta, motivo: pick(['Rectorragias', 'Anemia ferropénica', 'PSOF positiva (rastreio)', 'Alteração do trânsito intestinal', 'Lesão em colonoscopia']), origem: pick(['Rastreio (PSOF)', 'Centro de saúde', 'Gastrenterologia', 'Consulta externa']), medicoId: '', tipoPatologia: loc, suspeita: `Adenocarcinoma — ${seg.toLowerCase()}`, notas: '', alerta: '', estado: 'Concluído', rgoId: '', motivoSaida: neo ? 'Neoadjuvância' : 'Cirurgia', dataGrupo: grupo1 });
+    const exs = [['Colonoscopia (com biópsias)', diag], ['Revisão de lâminas', addDays(consulta, between(2, 8))], ['TC TAP', addDays(estad, -between(0, 6))], ['Análises e marcadores (CEA)', addDays(consulta, between(1, 5))]];
+    if (loc !== 'Cólon') exs.push(['RM pélvica', estad]);
+    else exs[2][1] = estad;
+    exs.push(['Consentimento', addDays(estad, between(0, 4))], ['LIC', addDays(estad, between(0, 4))]);
+    exs.forEach(([tipo, d], k) => out.exames.push({ id: uid(), estudoId: eid, tipo, estado: 'realizado', ordem: k + 1, dataPedido: addDays(consulta, k ? 0 : -20), dataMarcada: '', dataRealizado: d, resultado: '' }));
+    const rgo1 = uid();
+    out.rgo.push({ id: rgo1, processo, nome: nm, tipo: '1.ª discussão', diagnostico: `Adenocarcinoma — ${seg.toLowerCase()} c${T}${Nn === 'N0' ? 'N0' : 'N+'}`, dataGrupo: grupo1, presencial: 'Não presencial', pedidoExames: true, exames: { tc: true, rmn: loc !== 'Cólon', colono: true, outro: false, outroTxt: '' }, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: neo ? 'Neoadjuvância' : 'Cirurgia', intuito: neo ? 'Neoadjuvante' : 'Curativo', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', estudoId: eid, discussoes: [disc(grupo1, neo ? 'Neoadjuvância' : 'Cirurgia', neo ? 'Neoadjuvante' : 'Curativo', '1.ª discussão')] });
+    out.estudo[out.estudo.length - 1].rgoId = rgo1;
+    let cir;
+    if (neo) {
+      const ini = addDays(grupo1, between(14, 30));
+      const rec = { id: uid(), processo, nome: nm, diagnostico: `Adenocarcinoma do ${seg.toLowerCase()} c${T}${Nn === 'N0' ? 'N0' : 'N+'}`, dataDecisao: grupo1, rgoId: rgo1, notas: '' };
+      if (tnt) Object.assign(rec, { tipo: 'TNT', rt: true, rtTipo: 'Curta (5 × 5 Gy)', rtDose: '25', rtFracoes: '5', rtInicio: ini, rtFim: addDays(ini, 6), qt: true, qtEsquema: 'CAPOX', qtCiclos: '6', qtInicio: addDays(ini, 20), qtFim: addDays(ini, 20 + 126) });
+      else Object.assign(rec, { tipo: 'QRT longa', rt: true, rtTipo: 'Longa (QRT, 50,4 Gy em 28 fr.)', rtDose: '50.4', rtFracoes: '28', rtInicio: ini, rtFim: addDays(ini, 38), qt: true, qtEsquema: 'Capecitabina (concomitante)', qtCiclos: '', qtInicio: ini, qtFim: addDays(ini, 38) });
+      rec.dataInicio = ini;
+      rec.dataFim = rec.qtFim > rec.rtFim ? rec.qtFim : rec.rtFim;
+      const reestIni = addDays(rec.dataFim, tnt ? between(21, 35) : between(49, 63));
+      const reestFim = addDays(reestIni, between(5, 14));
+      const grupoNeo = addDays(reestFim, between(2, 8));
+      const rid = uid();
+      out.estudo.push({ id: rid, fase: 'reestadiamento', neoadjId: rec.id, processo, nome: nm, idade: String(idade), dataConsulta: reestIni, motivo: '', origem: 'Neoadjuvância', medicoId: '', tipoPatologia: loc, suspeita: rec.diagnostico, notas: '', alerta: '', estado: 'Concluído', rgoId: '', motivoSaida: 'Cirurgia', dataGrupo: grupoNeo, ycT: 'ycT' + pick(['2', '3', '3']), ycN: pick(['ycN0', 'ycN0', 'ycN1']), ycM: 'ycM0', resposta: pick(['Parcial', 'Parcial', 'Quase completa']), mrTrg: pick(['2', '3', '3']) });
+      ['RM pélvica', 'TC TAP', 'Retoscopia / colonoscopia', 'Análises e marcadores (CEA)'].forEach((tipo, k) => out.exames.push({ id: uid(), estudoId: rid, tipo, estado: 'realizado', ordem: k + 1, dataPedido: reestIni, dataMarcada: '', dataRealizado: addDays(reestIni, Math.min(k * 4, between(3, 14))), resultado: '' }));
+      rec.dataGrupo = grupoNeo; rec.reestId = rid;
+      out.neoadj.push(rec);
+      const rgo2 = uid();
+      out.rgo.push({ id: rgo2, processo, nome: nm, tipo: 'Pós-neoadjuvância', diagnostico: rec.diagnostico + ' após neoadjuvância', dataGrupo: grupoNeo, presencial: 'Não presencial', pedidoExames: false, exames: { tc: true, rmn: true, colono: true, outro: false, outroTxt: '' }, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: 'Cirurgia', intuito: 'Curativo', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', estudoId: rid, neoadjId: rec.id, discussoes: [disc(grupoNeo, 'Cirurgia', 'Curativo', 'Pós-neoadjuvância')] });
+      cir = addDays(grupoNeo, between(14, 35));
+    } else cir = addDays(grupo1, between(16, 48));
+    if (cir > addDays(td, -40)) cir = addDays(td, -between(40, 70));
+    // cirurgia
+    const ab = rnd();
+    const abordagem = ab < 0.72 ? 'Laparoscópica' : ab < 0.8 ? 'Laparoscópica convertida' : ab < 0.9 ? 'Aberta' : 'Robótica';
+    const lap = abordagem !== 'Aberta' && abordagem !== 'Laparoscópica convertida';
+    const v = lap ? '4' : '0';
+    let cirurgia, codes, anast, estoma = 'Nenhum';
+    if (loc === 'Cólon') {
+      const [nomeCir, bp, an] = PROC_COLON[seg] || ['Colectomia segmentar', 'N', 'Colocólica'];
+      cirurgia = `${nomeCir} ${lap ? 'laparoscópica' : 'aberta'}`; codes = [pcs(`0DT${bp}${v}ZZ`)]; anast = an;
+    } else if (loc === 'Recto' && seg === 'Recto inferior' && Number(dist) <= 4) {
+      cirurgia = `Amputação abdominoperineal ${lap ? 'laparoscópica' : 'aberta'}`; codes = [pcs(`0DTP${v}ZZ`), pcs('0DTQ0ZZ'), pcs(`0D1N${v}Z4`)]; anast = 'Sem anastomose'; estoma = 'Colostomia terminal';
+    } else if (loc === 'Canal anal') {
+      cirurgia = 'Amputação abdominoperineal de resgate'; codes = [pcs(`0DTP${v}ZZ`), pcs('0DTQ0ZZ'), pcs(`0D1N${v}Z4`)]; anast = 'Sem anastomose'; estoma = 'Colostomia terminal';
+    } else {
+      const baixa = seg === 'Recto inferior' || seg === 'Recto médio';
+      cirurgia = `Resseção anterior ${baixa ? 'baixa' : 'alta'} do recto ${lap ? 'laparoscópica' : 'aberta'}${baixa ? ' + ileostomia' : ''}`;
+      codes = [pcs(`0DTP${v}ZZ`), ...(baixa ? [pcs(`0D1B${v}Z4`)] : [])]; anast = seg === 'Recto inferior' && chance(0.3) ? 'Coloanal' : 'Colorretal'; estoma = baixa ? 'Ileostomia de proteção' : 'Nenhum';
+    }
+    if (abordagem === 'Robótica') codes.push(pcs('8E0W4CZ'));
+    const op = {
+      id: uid(), processo, nome: nm, idade: String(idade), tipoPatologia: loc, diagnostico: `Adenocarcinoma — ${seg.toLowerCase()}`, cirurgia, tipoAdmissao: 'Convencional', oncologico: true, principal: true,
+      dataLIC: addDays(neo ? cir : grupo1, neo ? -30 : 0), notas: '', ordem: '1', salaId: '', dataCir: cir, tipoSala: 'MT', local: 'Bloco Central', producao: 'Normal', listaOrigem: 'Principal', histologiaPendente: false, histologiaPronta: true, rgoId: '',
+      asa: pick(['I', 'II', 'II', 'II', 'III', 'III']), urgente: false, pcs: codes, abordagem, anastomose: anast, anastTecnica: anast === 'Sem anastomose' ? '' : anast === 'Coloanal' ? 'Manual' : 'Mecânica',
+      anastConfig: anast === 'Ileocólica' ? 'Látero-lateral' : anast === 'Sem anastomose' ? '' : 'Término-terminal', estoma, duracao: String(between(loc === 'Cólon' ? 110 : 170, loc === 'Cólon' ? 240 : 360))
+    };
+    // complicações
+    const temAnast = anast !== 'Sem anastomose';
+    const r = rnd();
+    let clav = '0', reops = [], obitoPosOp = '';
+    if (temAnast && r < 0.07) { Object.assign(op, { compDeiscencia: true, compReintervencao: true }); clav = 'IIIb'; reops = [{ id: uid(), data: addDays(cir, between(3, 8)), cirurgia: 'Relaparotomia, lavagem e desmontagem da anastomose com estoma terminal', pcs: [pcs('0WJG0ZZ'), pcs('0W9G0ZZ'), pcs('0D1N0Z4')], motivo: 'Deiscência anastomótica' }]; }
+    else if (r < 0.1) { Object.assign(op, { compDrenagem: true, compDeiscencia: temAnast && chance(0.5) }); clav = 'IIIa'; }
+    else if (r < 0.18) { op.compInfecao = true; clav = pick(['I', 'II']); }
+    else if (r < 0.21) { op.compHemorragia = true; clav = pick(['II', 'II', 'IIIb']); if (clav === 'IIIb') { op.compReintervencao = true; reops = [{ id: uid(), data: addDays(cir, 1), cirurgia: 'Revisão de hemostase', pcs: [pcs(lap ? '0W3P4ZZ' : '0W3P0ZZ')], motivo: 'Hemorragia' }]; } }
+    else if (r < 0.28) { op.compOutras = pick(['Íleo pós-operatório prolongado', 'Infeção urinária', 'Pneumonia']); clav = pick(['I', 'II']); }
+    else if (r < 0.295) { op.compOutras = 'Falência multiorgânica'; clav = 'V'; obitoPosOp = addDays(cir, between(6, 25)); }
+    op.compSem = clav === '0'; op.clavien = clav; op.reops = reops;
+    op.dataAlta = obitoPosOp ? '' : addDays(cir, ({ '0': between(3, 7), I: between(5, 8), II: between(6, 11), IIIa: between(9, 16), IIIb: between(12, 24) })[clav] || 7);
+    // histologia (resposta à neoadjuvância: desce o T/N)
+    let pT = T, pN = Nn;
+    if (neo) { const resp = rnd(); if (resp < 0.15) { pT = 'T0'; pN = 'N0'; } else if (resp < 0.6) { pT = pick(['T1', 'T2', 'T2', 'T3']); pN = chance(0.7) ? 'N0' : 'N1a'; } }
+    const gg = between(neo ? 8 : 12, 32);
+    const pos = pN === 'N0' ? 0 : pN === 'N1a' ? 1 : pN === 'N1b' ? between(2, 3) : pN === 'N1c' ? 0 : pN === 'N2a' ? between(4, 6) : between(7, 11);
+    Object.assign(op, {
+      hData: addDays(cir, between(10, 21)), hTipo: pT === 'T0' ? 'Sem neoplasia residual' : chance(0.88) ? 'Adenocarcinoma' : 'Adenocarcinoma mucinoso', hGrau: chance(0.85) ? 'Baixo grau (G1–G2)' : 'Alto grau (G3)',
+      hPrefixo: neo ? 'yp' : 'p', hT: pT, hN: pN, hM: M, hGg: String(Math.max(gg, pos)), hGgPos: String(pos), hEmvi: chance(0.2) ? 'Sim' : 'Não', hLvi: chance(0.3) ? 'Sim' : 'Não', hPni: chance(0.15) ? 'Sim' : 'Não',
+      hR: chance(0.94) ? 'R0' : 'R1', hCrm: loc !== 'Cólon' ? String(between(1, 14)) : '', hMargemDistal: loc !== 'Cólon' ? String(between(8, 45)) : '', hMesos: chance(0.85) ? 'Completo' : chance(0.7) ? 'Quase completo' : 'Incompleto',
+      hTrg: neo ? (pT === 'T0' ? TRG0 : pick([TRG1, TRG2, TRG2, TRG3])) : '', hMmr: chance(0.85) ? 'pMMR (estável)' : 'dMMR (instável)', hNotas: ''
+    });
+    if (op.hR === 'R1' && loc !== 'Cólon') op.hCrm = '1';
+    out.operados.push(op);
+    // grupo pós-operatório e follow-up
+    const estadio = estadioTNM(pT, pN, M);
+    const adj = (/^III/.test(estadio) || (estadio === 'IIB' || estadio === 'IIC')) && !obitoPosOp;
+    const grupoPos = addDays(cir, between(14, 28));
+    if (!obitoPosOp) out.rgo.push({ id: uid(), processo, nome: nm, tipo: 'Pós-operatório', diagnostico: `${op.hPrefixo}${pT}${pN}${M} — estádio ${estadio || '—'}`, dataGrupo: grupoPos, presencial: 'Não presencial', pedidoExames: false, exames: { tc: false, rmn: false, colono: false, outro: false, outroTxt: '' }, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: adj ? 'Oncologia (adjuvância)' : 'Follow-up', intuito: adj ? 'Adjuvante' : '', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', operadoId: op.id, discussoes: [disc(grupoPos, adj ? 'Oncologia (adjuvância)' : 'Follow-up', adj ? 'Adjuvante' : '', 'Pós-operatório')] });
+    const lam = { 0: 0.015, I: 0.02, II: 0.04, III: 0.09, IV: 0.32 }[(estadio || 'II').replace(/[ABC]$/, '')] || 0.05;
+    const tDeath = obitoPosOp ? null : exp(lam);
+    const tRec = obitoPosOp ? null : exp(lam * 1.4);
+    let dataObito = obitoPosOp, dataRec = '', dataMet = '';
+    const corte = addDays(td, -between(0, 140));
+    if (tDeath !== null) { const d = addDays(cir, yrs(tDeath)); if (d < corte) dataObito = d; }
+    if (tRec !== null) { const d = addDays(cir, yrs(tRec) + 60); if (d < (dataObito || corte)) { if (chance(0.3)) dataRec = d; else dataMet = d; } }
+    const perdido = !dataObito && chance(0.04);
+    const ultima = dataObito ? addDays(dataObito, -between(10, 90)) : perdido ? addDays(cir, between(200, 500)) : corte;
+    const adjIni = adj ? addDays(grupoPos, between(12, 40)) : '';
+    out.followup.push({
+      id: uid(), processo, nome: nm, operadoId: op.id, dataCir: cir, cirurgia, diagnostico: op.diagnostico,
+      status: dataObito ? 'Falecido' : perdido ? 'Perdido para follow-up' : dataRec || dataMet ? 'Vivo com doença' : 'Vivo sem doença',
+      dataUltimaConsulta: ultima > cir ? ultima : addDays(cir, 30), proximaConsulta: dataObito || perdido ? '' : addDays(ultima, between(60, 180)),
+      recidivaLocal: !!dataRec, dataRecidivaLocal: dataRec, metastases: !!dataMet, dataMetastases: dataMet, localMetastases: dataMet ? [pick(['Fígado', 'Fígado', 'Pulmão', 'Peritoneu'])] : [],
+      dataObito: dataObito || '', causaObito: obitoPosOp ? 'Complicação pós-operatória' : dataObito ? (dataRec || dataMet ? 'Doença oncológica' : pick(['Outra causa', 'Doença oncológica', 'Desconhecida'])) : '',
+      adjuvancia: obitoPosOp ? '' : adj ? (chance(0.85) ? 'Concluída' : 'Recusada / não fez') : 'Não indicada', adjEsquema: adj ? pick(['CAPOX', 'FOLFOX', 'Capecitabina']) : '',
+      adjInicio: adjIni, adjFim: adjIni ? addDays(adjIni, between(84, 170)) : '', dataConsultaOncologia: adj ? addDays(grupoPos, between(7, 25)) : '', dataDecisaoAdj: adj ? grupoPos : '',
+      cea: '', notas: '', ativo: !dataObito && !perdido
+    });
+    const fu = out.followup[out.followup.length - 1];
+    if (fu.adjuvancia === 'Recusada / não fez') { fu.adjInicio = ''; fu.adjFim = ''; }
+  }
+}
+const TRG0 = '0 (resposta completa)', TRG1 = '1 (quase completa)', TRG2 = '2 (parcial)', TRG3 = '3 (fraca ou ausente)';

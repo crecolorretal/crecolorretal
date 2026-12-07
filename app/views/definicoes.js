@@ -6,8 +6,10 @@ import { ACOES_DECISAO } from '../defaults.js';
 import * as od from '../onedrive.js';
 import { passphraseHint } from '../crypto.js';
 import { WhoAmI } from './setup.js';
+import { ExportDialog } from './estatistica.js';
 
 const LISTAS = [
+  ['tipoExame', 'Exames e passos do estudo (Consulta)'], ['origemEstudo', 'Origem dos doentes da Consulta'], ['motivoConsulta', 'Motivos de vinda à Consulta'],
   ['tipoPatologia', 'Tipos de patologia'], ['tipoAdmissao', 'Tipos de admissão'], ['prioridade', 'Prioridades (a primeira é a «normal»)'],
   ['tipoRgo', 'Tipos de discussão no grupo'], ['decisao', 'Decisões do grupo'], ['intuito', 'Intuito'], ['tipoNeoadj', 'Esquemas de neoadjuvância'],
   ['local', 'Locais de bloco'], ['motivoAdiamento', 'Motivos de adiamento'], ['tipoTexto', 'Categorias de textos'], ['tipoPessoa', 'Funções na equipa'],
@@ -56,7 +58,7 @@ function Geral() {
     </div></section>
     <section class="panel"><header class="panel-head"><h2>Calendário da equipa</h2></header><div class="form-grid pad">
       <${Field} label="Reunião de grupo oncológico"><${Select} value=${String(c.rgoWeekday)} onChange=${(v) => setConfig({ rgoWeekday: Number(v) })} options=${wd} /><//>
-      <${Field} label="Consulta de pré-operatório"><${Select} value=${String(c.preopWeekday)} onChange=${(v) => setConfig({ preopWeekday: Number(v) })} options=${wd} /><//>
+      <${Field} label="Pré-operatório (cronologia da neoadjuvância)"><${Select} value=${String(c.preopWeekday)} onChange=${(v) => setConfig({ preopWeekday: Number(v) })} options=${wd} /><//>
       <${Field} label="Consulta após neoadjuvância"><${Select} value=${String(c.consultaWeekday)} onChange=${(v) => setConfig({ consultaWeekday: Number(v) })} options=${wd} /><//>
     </div></section>
   </div>`;
@@ -93,6 +95,23 @@ function Regras() {
         <${NumField} label="Dias desde a LIC até ao vale" value=${v.dias} onCommit=${sv('dias')} />
         <${NumField} label="Alerta – doentes de prioridade normal (dias)" value=${v.alertaNormal} onCommit=${sv('alertaNormal')} hint="A partir daqui aparece a data do vale." />
         <${NumField} label="Alerta – prioritários e oncológicos (dias)" value=${v.alertaPrioritario} onCommit=${sv('alertaPrioritario')} />
+      </div>
+    </section>
+    <section class="panel"><header class="panel-head"><h2>Consulta (doentes em estudo)</h2></header>
+      <div class="form-grid form-grid-3 pad">
+        <${Field} label="Quando todos os exames estão feitos"><${Select} value=${c.estudo.paraGrupo} onChange=${(x) => setConfig({ estudo: { ...c.estudo, paraGrupo: x } })} options=${[{ value: 'proxima', label: 'Marcar na reunião de grupo seguinte' }, { value: 'pormarcar', label: 'Pôr em «Por marcar» no grupo' }]} /><//>
+        <${NumField} label="Alerta: exame pedido há mais de (dias)" value=${c.estudo.alertaExameDias} onCommit=${(x) => setConfig({ estudo: { ...c.estudo, alertaExameDias: x } })} />
+        <${NumField} label="Alerta: doente na Consulta há mais de (dias)" value=${c.estudo.alertaTotalDias} onCommit=${(x) => setConfig({ estudo: { ...c.estudo, alertaTotalDias: x } })} />
+      </div>
+    </section>
+    <section class="panel"><header class="panel-head"><h2>Pré-operatório</h2></header>
+      <div class="form-grid form-grid-3 pad">
+        <${NumField} label="Mostrar doentes com bloco nas próximas (semanas)" value=${c.preopSemanas} onCommit=${(x) => setConfig({ preopSemanas: Math.max(1, x) })} />
+      </div>
+    </section>
+    <section class="panel"><header class="panel-head"><h2>Follow-up</h2></header>
+      <div class="form-grid form-grid-3 pad">
+        <${NumField} label="Consulta em atraso se, sem próxima marcada, a última foi há mais de (meses)" value=${c.followup.alertaMeses} onCommit=${(x) => setConfig({ followup: { ...c.followup, alertaMeses: Math.max(1, x) } })} />
       </div>
     </section>
     <section class="panel"><header class="panel-head"><h2>Após o fim da neoadjuvância (semanas)</h2></header>
@@ -189,10 +208,10 @@ function Dados() {
   const s = store.status;
   const acc = od.getAccount();
   const modo = { onedrive: 'Conta Outlook da equipa (OneDrive)', local: 'Só neste dispositivo (encriptado)', demo: 'Demonstração (dados fictícios)' }[store.mode];
-  const counts = { 'Grupo oncológico': list('rgo').length, 'Lista de espera': list('lista').length, 'Operados': list('operados').length, 'Salas': list('salas').length, 'Internamentos': list('internamento').length };
+  const counts = { 'Doentes': list('doentes').length, 'Consulta': list('estudo').length, 'Grupo oncológico': list('rgo').length, 'Lista de espera': list('lista').length, 'Operados': list('operados').length, 'Follow-up': list('followup').length, 'Salas': list('salas').length };
   const exportar = async () => download(`colorretal-copia-${today()}.db`, await exportEncrypted());
   const exportarCsv = () => {
-    const cols = ['processo', 'nome', 'idade', 'diagnostico', 'cirurgia', 'prioridade', 'oncologico', 'dataLIC', 'dataPreOp', 'status', 'notas'];
+    const cols = ['processo', 'nome', 'idade', 'diagnostico', 'cirurgia', 'prioridade', 'oncologico', 'dataLIC', 'consentimento', 'preopAnalises', 'preopEcg', 'preopRx', 'status', 'notas'];
     const rows = list('lista', (e) => e.status !== 'Cancelado');
     const csv = [cols.join(';'), ...rows.map((e) => cols.map((c) => `"${String(e[c] ?? '').replace(/"/g, '""')}"`).join(';'))].join('\r\n');
     download(`lista-de-espera-${today()}.csv`, '﻿' + csv, 'text/csv;charset=utf-8');
@@ -220,7 +239,8 @@ function Dados() {
           <${Btn} kind="ghost" icon="clock" onClick=${() => openDialog(Backups)}>Cópias diárias<//>`}
         ${store.mode !== 'demo' && html`<${Btn} kind="ghost" icon="download" onClick=${exportar}>Descarregar cópia encriptada<//>`}
         <${Btn} kind="ghost" icon="upload" onClick=${() => openDialog(ImportDialog)}>Importar uma cópia<//>
-        <${Btn} kind="ghost" icon="download" onClick=${exportarCsv}>Lista de espera em CSV (Excel)<//>
+        <${Btn} kind="ghost" icon="download" onClick=${() => openDialog(ExportDialog)}>Exportar tudo para Excel<//>
+        <${Btn} kind="ghost" icon="download" onClick=${exportarCsv}>Lista de espera em CSV<//>
       </div>
     </section>
     ${store.mode !== 'demo' && html`<section class="panel"><header class="panel-head"><h2>Segurança</h2></header>

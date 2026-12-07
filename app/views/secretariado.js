@@ -5,6 +5,7 @@ import { today, fmt, addDays, diffDays } from '../dates.js';
 import * as D from '../domain.js';
 import { TaskList } from './home.js';
 import { printPlano, emailPlano } from './bloco.js';
+import { PreopChecks } from './preop.js';
 
 function marcarAgendado(e, v) {
   update('lista', e.id, { agendado: v });
@@ -16,8 +17,6 @@ function SecDates({ e }) {
   const set = (k) => (v) => update('lista', e.id, { sec: { ...s, [k]: v } });
   return html`<div class="sec-dates">
     <label><span>Anestesia</span><${InlineDate} value=${s.anestesia} onCommit=${set('anestesia')} /></label>
-    <label><span>Análises</span><${InlineDate} value=${s.analises} onCommit=${set('analises')} /></label>
-    <label><span>ECG</span><${InlineDate} value=${s.ecg} onCommit=${set('ecg')} /></label>
     <label><span>Contacto</span><${InlineDate} value=${s.contacto} onCommit=${set('contacto')} /></label>
   </div>`;
 }
@@ -57,7 +56,8 @@ function Agenda({ q }) {
             <div class="row-main">
               <${Pt} processo=${e.processo} nome=${e.nome} sub=${'#' + (e.ordem || '–') + ' · ' + (e.tipoAdmissao || '')} />
               <p class="row-dx">${e.diagnostico}<span class="muted"> — ${e.cirurgia}</span></p>
-              <div class="row-meta"><span class="muted">pré-op ${e.dataPreOp ? fmt(e.dataPreOp, 'dm') : '—'}</span>${v.mostrarVale && html`<${Chip} tone=${v.risco ? 'risk' : 'warn'}>vale ${fmt(v.dataVale, 'dm')}<//>`}${e.estadoLIC === 'Transferido (vale)' && html`<${Chip} tone="risk">vale emitido<//>`}</div>
+              <${PreopChecks} e=${e} compact />
+              <div class="row-meta">${v.mostrarVale && html`<${Chip} tone=${v.risco ? 'risk' : 'warn'}>vale ${fmt(v.dataVale, 'dm')}<//>`}${e.estadoLIC === 'Transferido (vale)' && html`<${Chip} tone="risk">vale emitido<//>`}</div>
               ${e.alerta && html`<p class="row-alert"><${Icon} name="alert" size=${15} />${e.alerta}</p>`}
               <${SecDates} e=${e} />
               <${InlineText} value=${e.sec?.notas} placeholder="Notas do secretariado" multiline onCommit=${(x) => update('lista', e.id, { sec: { ...(e.sec || {}), notas: x } })} />
@@ -92,38 +92,18 @@ function Grupo({ q }) {
     </li>`)}</ul>`}`;
 }
 
-function PreOp({ q }) {
-  const futuras = D.preOpDatasFuturas();
-  const data = q.data || futuras[0]?.data || D.nextPreop();
-  const rows = D.preOpNaData(data);
-  return html`
-    <div class="toolbar">
-      <div class="date-nav"><${DateBox} value=${data} onChange=${(v) => v && setQuery({ data: v })} /></div>
-      <div class="quick">${futuras.slice(0, 6).map((f) => html`<button type="button" class=${'q' + (f.data === data ? ' on' : '')} onClick=${() => setQuery({ data: f.data })}>${fmt(f.data, 'dm')} <b>${f.n}</b></button>`)}</div>
-    </div>
-    ${rows.length === 0 ? html`<${Empty} icon="clipboard" title="Sem doentes neste dia" />` : html`<ul class="rows">${rows.map((e) => html`<li class=${'row' + (!e.preOpMarcado ? ' row-todo' : '')} key=${e.id}>
-      <div class="row-main"><${Pt} processo=${e.processo} nome=${e.nome} /><p class="row-dx">${e.diagnostico}<span class="muted"> — ${e.cirurgia}</span></p>
-        <div class="row-meta"><span class="muted">bloco ${D.salaOf(e) ? fmt(D.salaOf(e).data, 'wd') : 'por marcar'}</span></div></div>
-      <div class="outcome">
-        <${Check} checked=${e.preOpMarcado} onChange=${(v) => update('lista', e.id, { preOpMarcado: v })} label="Consulta marcada" />
-        ${e.estomaterapia && html`<${Check} checked=${e.estomaMarcado} onChange=${(v) => update('lista', e.id, { estomaMarcado: v })} label="Estomaterapia marcada" />`}
-      </div>
-    </li>`)}</ul>`}`;
-}
-
 export function SecretariadoView() {
   useDB();
   const { q } = useRoute();
   const tab = q.tab || 'agenda';
   const nTar = list('tarefas', (t) => t.destino === 'secretariado' && !t.feito).length;
   return html`<div>
-    <${PageHead} title="Secretariado" sub="Agendamentos, consultas de grupo e de pré-operatório" />
+    <${PageHead} title="Secretariado" sub="Agendamentos do bloco, pré-operatório e consultas de grupo" />
     <${Tabs} value=${tab} onChange=${(v) => go('secretariado', { tab: v })} tabs=${[
-      { value: 'agenda', label: 'Bloco' }, { value: 'grupo', label: 'Grupo oncológico' }, { value: 'preop', label: 'Pré-operatório' }, { value: 'tarefas', label: 'Tarefas', n: nTar }
+      { value: 'agenda', label: 'Bloco' }, { value: 'grupo', label: 'Grupo oncológico' }, { value: 'tarefas', label: 'Tarefas', n: nTar }
     ]} />
     ${tab === 'agenda' && html`<${Agenda} q=${q} />`}
     ${tab === 'grupo' && html`<${Grupo} q=${q} />`}
-    ${tab === 'preop' && html`<${PreOp} q=${q} />`}
     ${tab === 'tarefas' && html`<div class="narrow"><${TaskList} destino="secretariado" title="Tarefas do secretariado" /></div>`}
   </div>`;
 }

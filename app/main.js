@@ -1,11 +1,14 @@
 import { html, render, useState, useEffect } from '../vendor/ui.js';
 import { store, boot, list, config } from './store.js';
-import { useDB, useRoute, Icon, go } from './ui/kit.js';
+import { useDB, useRoute, Icon, go, setPtHandler } from './ui/kit.js';
 import { fmtTime, today } from './dates.js';
 import * as D from './domain.js';
 import { SetupFlow, WhoAmI } from './views/setup.js';
 import { Home } from './views/home.js';
 import { RgoView } from './views/rgo.js';
+import { EstudoView, ReestadiamentoView } from './views/estudo.js';
+import { DoentesView, abrirFicha } from './views/doentes.js';
+import { FollowupView } from './views/followup.js';
 import { ListaView } from './views/lista.js';
 import { BlocoView } from './views/bloco.js';
 import { PreOpView } from './views/preop.js';
@@ -21,16 +24,20 @@ import { EstatisticaView } from './views/estatistica.js';
 import { DefinicoesView } from './views/definicoes.js';
 
 const PERCURSO = [
+  { path: 'estudo', label: 'Consulta', icon: 'search', count: () => D.estudosAtivos().length, view: EstudoView },
   { path: 'rgo', label: 'Reunião de grupo', icon: 'group', count: () => D.rgoPorMarcar().length + D.rgoSemDecisao().length, view: RgoView },
-  { path: 'neoadjuvancia', label: 'Neoadjuvância', icon: 'drop', count: () => list('neoadj', (n) => !n.dataGrupo).length, view: NeoadjView },
+  { path: 'neoadjuvancia', label: 'Neoadjuvância', icon: 'drop', count: () => list('neoadj', D.neoEmCurso).length, view: NeoadjView },
+  { path: 'reestadiamento', label: 'Reestadiamento', icon: 'search', count: () => D.reestAtivos().length, view: ReestadiamentoView },
   { path: 'lista', label: 'Lista de espera', icon: 'list', count: () => D.ativosNaLista().filter((e) => !e.salaId).length, view: ListaView },
-  { path: 'preop', label: 'Pré-operatório', icon: 'clipboard', count: () => D.preOpNaData(D.nextPreop()).length, view: PreOpView },
+  { path: 'preop', label: 'Pré-operatório', icon: 'clipboard', count: () => D.preopPendentes().length, view: PreOpView, alert: true },
   { path: 'bloco', label: 'Bloco operatório', icon: 'scalpel', count: () => list('lista', (e) => e.salaId && (D.salaOf(e)?.data || '') > today()).length, view: BlocoView },
   { path: 'posop', label: 'Pós-operatório', icon: 'check', count: () => D.posOpPendentes().length, view: PosOpView, alert: true },
-  { path: 'histologia', label: 'Histologia', icon: 'flask', count: () => list('operados', (o) => o.histologiaPendente).length, view: HistologiaView }
+  { path: 'histologia', label: 'Histologia', icon: 'flask', count: () => list('operados', (o) => o.histologiaPendente).length, view: HistologiaView },
+  { path: 'followup', label: 'Follow-up', icon: 'clock', count: () => list('followup', D.fuEmAtraso).length, view: FollowupView, alert: true }
 ];
 
 const APOIO = [
+  { path: 'doentes', label: 'Doentes', icon: 'note', view: DoentesView },
   { path: 'secretariado', label: 'Secretariado', icon: 'desk', view: SecretariadoView, count: () => list('tarefas', (t) => t.destino === 'secretariado' && !t.feito).length },
   { path: 'internamento', label: 'Internamento', icon: 'bed', view: InternamentoView, count: () => D.internados().length },
   { path: 'textos', label: 'Textos e documentos', icon: 'text', view: TextosView },
@@ -129,4 +136,5 @@ function App() {
   return html`<${Shell} />`;
 }
 
+setPtHandler(abrirFicha);
 render(html`<${App} />`, document.getElementById('app'));

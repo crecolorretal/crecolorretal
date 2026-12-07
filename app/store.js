@@ -2,7 +2,7 @@
 // Cada registo tem id, createdAt/updatedAt e quem criou/alterou. Apagar = marcar como apagado,
 // para que a fusão entre dispositivos funcione (o registo mais recente ganha).
 
-import { COLLECTIONS, defaultConfig, DEFAULT_TEXTOS, demoData } from './defaults.js';
+import { COLLECTIONS, defaultConfig, DEFAULT_TEXTOS, demoData, NOVOS_ITENS } from './defaults.js';
 import { idb } from './idb.js';
 import * as cry from './crypto.js';
 import * as od from './onedrive.js';
@@ -61,12 +61,19 @@ export function get(col, id) {
 export function config() {
   const saved = store.data.collections.config?.config || {};
   const def = defaultConfig();
+  const choices = { ...def.choices, ...(saved.choices || {}) };
+  for (const [k, itens] of Object.entries(NOVOS_ITENS)) {
+    const falta = itens.filter((x) => !(choices[k] || []).includes(x));
+    if (falta.length) choices[k] = [...(choices[k] || []), ...falta];
+  }
   return {
     ...def,
     ...saved,
     vale: { ...def.vale, ...(saved.vale || {}) },
     neoadj: { ...def.neoadj, ...(saved.neoadj || {}) },
-    choices: { ...def.choices, ...(saved.choices || {}) },
+    estudo: { ...def.estudo, ...(saved.estudo || {}) },
+    followup: { ...def.followup, ...(saved.followup || {}) },
+    choices,
     acoesDecisao: { ...def.acoesDecisao, ...(saved.acoesDecisao || {}) }
   };
 }
@@ -131,9 +138,11 @@ function changed() {
 }
 
 // ── Fusão (o registo com updatedAt mais recente ganha) ──────────────────────
+// Coleções desconhecidas (de uma versão mais recente da app) são mantidas tal como vêm,
+// para que um dispositivo com a app desatualizada não as apague ao gravar.
 function normalize(db) {
   const out = emptyDB();
-  for (const c of COLLECTIONS) out.collections[c] = { ...(db?.collections?.[c] || {}) };
+  for (const c of new Set([...COLLECTIONS, ...Object.keys(db?.collections || {})])) out.collections[c] = { ...(db?.collections?.[c] || {}) };
   return out;
 }
 
@@ -142,7 +151,8 @@ function normalize(db) {
 export function mergeIn(incoming) {
   const inc = normalize(incoming);
   let brought = false, ahead = false;
-  for (const c of COLLECTIONS) {
+  for (const c of new Set([...COLLECTIONS, ...Object.keys(inc.collections)])) {
+    if (!store.data.collections[c]) store.data.collections[c] = {};
     const mine = store.data.collections[c];
     const theirs = inc.collections[c];
     for (const id of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {

@@ -1,9 +1,9 @@
 import { html, useState } from '../../vendor/ui.js';
-import { list, get, update, config } from '../store.js';
-import { useDB, useRoute, setQuery, go, PageHead, Btn, Pt, Chip, Dot, InlineText, Check, Empty, Icon, openDialog, toast, printHtml, printHeader, htmlTable, escapeHtml, sendEmail, PtLinks, Modal, RichEditor , DateBox } from '../ui/kit.js';
-import { today, fmt, addDays } from '../dates.js';
+import { get, update, config } from '../store.js';
+import { useDB, useRoute, setQuery, PageHead, Btn, Pt, Chip, Seg, InlineText, Check, Empty, Icon, openDialog, printHtml, printHeader, htmlTable, escapeHtml, sendEmail, PtLinks, Modal, RichEditor, Search } from '../ui/kit.js';
+import { today, fmt, diffDays } from '../dates.js';
 import * as D from '../domain.js';
-import { ListaForm, openPreOp, pickSala } from './dialogs.js';
+import { ListaForm } from './dialogs.js';
 
 export function InfoDomicilioDialog({ close, id }) {
   const e = get('lista', id);
@@ -27,62 +27,92 @@ export function InfoDomicilioDialog({ close, id }) {
   <//>`;
 }
 
+// As quatro verificações do pré-operatório (consentimento, análises com coagulação, ECG, RX tórax).
+export function PreopChecks({ e, compact }) {
+  return html`<div class=${'preop-checks' + (compact ? ' compact' : '')}>
+    ${D.PREOP_ITENS.map((i) => html`<span class=${'pchk' + (e[i.key] ? ' done' : '')}>
+      <${Check} checked=${!!e[i.key]} onChange=${(v) => D.marcarPreop(e, i.key, v)} label=${compact ? i.curto : i.label} title=${e[i.key] ? `Assinalado a ${fmt(e[i.key], 'dmY')}` : 'Por fazer'} />
+      ${!compact && e[i.key] && html`<small>${fmt(e[i.key], 'dm')}</small>`}
+    </span>`)}
+  </div>`;
+}
+
 export function PreOpView() {
   useDB();
   const { q } = useRoute();
-  const data = q.data || D.nextPreop();
-  const rows = D.preOpNaData(data).sort((a, b) => (D.salaOf(a)?.data || '9').localeCompare(D.salaOf(b)?.data || '9'));
-  const futuras = D.preOpDatasFuturas();
-  const c = config();
-  const imprimir = () => printHtml(printHeader('Consulta de pré-operatório', fmt(data, 'long')) + htmlTable(['Processo', 'Nome', 'Diagnóstico', 'Cirurgia', 'Bloco', 'Estomaterapia', 'Alerta', 'Notas'], rows.map((e) => [e.processo, e.nome, e.diagnostico, e.cirurgia, fmt(D.salaOf(e)?.data, 'dm'), e.estomaterapia ? 'Sim' : '', e.alerta, e.notas])), { title: `Pré-op ${fmt(data, 'dmY')}` });
-  const email = () => sendEmail({
-    to: D.emailsSecretariado(),
-    subject: `Consulta de pré-operatório ${fmt(data, 'dm')}`,
-    html: `<p>Consulta de pré-operatório de ${escapeHtml(fmt(data, 'long'))}:</p>` + htmlTable(['Processo', 'Nome', 'Data do bloco', 'Estomaterapia'], rows.map((e) => [e.processo, e.nome, fmt(D.salaOf(e)?.data, 'dm'), e.estomaterapia ? 'Sim' : '']))
-  });
+  const [busca, setBusca] = useState('');
+  const filtro = q.f || 'todos';
+  const semanas = Number(config().preopSemanas) || 4;
+  const todos = D.doentesPreop();
+  const rows = todos.filter((e) => (filtro === 'pendentes' ? !D.preopEstado(e).pronto : true) && D.matches(busca, e.processo, e.nome, e.diagnostico, e.cirurgia));
+  const prontos = todos.filter((e) => D.preopEstado(e).pronto).length;
+  const t = today();
+
+  // agrupado por dia de bloco
+  const grupos = [];
+  for (const e of rows) {
+    const s = D.salaOf(e);
+    let g = grupos.find((x) => x.data === s.data);
+    if (!g) grupos.push((g = { data: s.data, itens: [] }));
+    g.itens.push(e);
+  }
+
+  const tabela = (lst) => htmlTable(['Bloco', 'Processo', 'Nome', 'Cirurgia', ...D.PREOP_ITENS.map((i) => i.curto), 'Alerta'],
+    lst.map((e) => [fmt(D.salaOf(e).data, 'dm'), e.processo, e.nome, e.cirurgia || e.diagnostico, ...D.PREOP_ITENS.map((i) => (e[i.key] ? '✓' : '—')), e.alerta]));
+  const imprimir = () => printHtml(printHeader('Pré-operatório', `Doentes com bloco até ${fmt(D.fimJanelaPreop(), 'longY')}`) + tabela(rows), { title: 'Pré-operatório' });
+  const email = () => {
+    const falta = rows.filter((e) => !D.preopEstado(e).pronto);
+    sendEmail({
+      to: D.emailsSecretariado(),
+      subject: `Pré-operatório – pendentes até ${fmt(D.fimJanelaPreop(), 'dm')}`,
+      html: `<p>Doentes com bloco nas próximas ${semanas} semanas e pré-operatório por completar:</p>` + tabela(falta)
+    });
+  };
+
   return html`<div>
-    <${PageHead} title="Pré-operatório" sub=${fmt(data, 'long')}>
-      ${c.prepIntestinalUrl && html`<a class="btn btn-ghost" href=${c.prepIntestinalUrl} target="_blank" rel="noopener noreferrer"><${Icon} name="link" /><span>Preparação intestinal</span></a>`}
+    <${PageHead} title="Pré-operatório" sub=${`Doentes com bloco marcado nas próximas ${semanas} semanas`}>
       <${Btn} kind="ghost" icon="print" onClick=${imprimir} disabled=${!rows.length}>Imprimir<//>
-      <${Btn} kind="ghost" icon="mail" onClick=${email} disabled=${!rows.length}>Enviar ao secretariado<//>
+      <${Btn} kind="ghost" icon="mail" onClick=${email} disabled=${!todos.length || prontos === todos.length}>Enviar pendentes ao secretariado<//>
     <//>
-    <div class="toolbar">
-      <div class="date-nav">
-        <${Btn} kind="quiet" small icon="left" title="Semana anterior" onClick=${() => setQuery({ data: addDays(data, -7) })} />
-        <${DateBox} value=${data} onChange=${(v) => v && setQuery({ data: v })} />
-        <${Btn} kind="quiet" small icon="right" title="Semana seguinte" onClick=${() => setQuery({ data: addDays(data, 7) })} />
-      </div>
-      <div class="quick">${futuras.slice(0, 6).map((f) => html`<button type="button" class=${'q' + (f.data === data ? ' on' : '')} onClick=${() => setQuery({ data: f.data })}>${fmt(f.data, 'dm')} <b>${f.n}</b></button>`)}</div>
-      <span class="grow"></span><span class="count">${rows.length} ${rows.length === 1 ? 'doente' : 'doentes'}</span>
+    <div class="stats-row">
+      <button type="button" class=${'stat' + (filtro === 'todos' ? ' on' : '')} onClick=${() => setQuery({ f: '' })}><strong>${todos.length}</strong><span>com bloco nas próximas ${semanas} semanas</span></button>
+      <button type="button" class=${'stat' + (filtro === 'pendentes' ? ' on' : '')} onClick=${() => setQuery({ f: 'pendentes' })}><strong>${todos.length - prontos}</strong><span>com o pré-operatório por completar</span></button>
+      <div class="stat"><strong>${prontos}</strong><span>prontos</span></div>
     </div>
-    ${rows.length === 0 ? html`<${Empty} icon="clipboard" title="Sem doentes para este dia">Marca o pré-operatório a partir da lista de espera ou da decisão do grupo.<//>` : html`
-    <ul class="rows">${rows.map((e) => {
-      const sala = D.salaOf(e);
-      return html`<li class="row" key=${e.id}>
-        <div class="row-main">
-          <${Pt} processo=${e.processo} nome=${e.nome} sub=${e.idade ? e.idade + ' anos' : ''} />
-          <p class="row-dx">${e.diagnostico}<span class="muted"> — ${e.cirurgia || 'cirurgia por definir'}</span></p>
-          <div class="row-meta">
-            <${Check} checked=${e.estomaterapia} onChange=${(v) => update('lista', e.id, { estomaterapia: v })} label="Consulta de estomaterapia" />
-            ${e.preOpMarcado ? html`<${Dot} tone="ok">consulta marcada<//>` : html`<${Dot} tone="warn">secretariado por marcar<//>`}
-            ${e.estomaterapia && (e.estomaMarcado ? html`<${Dot} tone="ok">estomaterapia marcada<//>` : html`<${Dot} tone="warn">estomaterapia por marcar<//>`)}
-          </div>
-          <div class="two-inline">
-            <${InlineText} value=${e.alerta} placeholder="Alerta (ex.: anticoagulado)" onCommit=${(v) => update('lista', e.id, { alerta: v })} className="alert-input" />
-            <${InlineText} value=${e.notas} placeholder="Notas" multiline onCommit=${(v) => update('lista', e.id, { notas: v })} />
-          </div>
-        </div>
-        <div class="row-side grid-side">
-          <div class="kv"><span>Bloco</span>${sala ? html`<a class="kv-btn" href=${'#/bloco?sala=' + sala.id}>${fmt(sala.data, 'wd')}</a>` : html`<button type="button" class="kv-btn add" onClick=${async () => { const s = await pickSala(e.id); if (s) { D.marcarBloco(e.id, s); toast('Doente marcado no bloco.'); } }}>marcar</button>`}</div>
-          <div class="kv"><span>LIC</span><strong>${fmt(e.dataLIC, 'dmy')}</strong></div>
-        </div>
-        <div class="row-actions">
-          <${Btn} kind="quiet" small icon="print" title="Informação para casa" onClick=${() => openDialog(InfoDomicilioDialog, { id: e.id })} />
-          <${Btn} kind="quiet" small icon="calendar" title="Remarcar pré-operatório" onClick=${() => openPreOp(e.id)} />
-          <${Btn} kind="quiet" small icon="edit" title="Dados do doente" onClick=${() => openDialog(ListaForm, { id: e.id })} />
-          <${PtLinks} processo=${e.processo} />
-        </div>
-      </li>`;
-    })}</ul>`}
+    <div class="toolbar">
+      <${Seg} value=${filtro} onChange=${(v) => setQuery({ f: v === 'todos' ? '' : v })} options=${[{ value: 'todos', label: 'Todos' }, { value: 'pendentes', label: 'Só por completar' }]} />
+      <${Search} value=${busca} onInput=${setBusca} />
+    </div>
+    ${rows.length === 0 ? html`<${Empty} icon="clipboard" title=${filtro === 'pendentes' && todos.length ? 'Todos os doentes têm o pré-operatório completo' : `Sem doentes com bloco nas próximas ${semanas} semanas`}>Os doentes aparecem aqui quando são marcados numa sala de bloco.<//>` : grupos.map((g) => {
+      const dias = diffDays(t, g.data);
+      return html`<section class="preop-day" key=${g.data}>
+        <h2 class="group-title">${fmt(g.data, 'long')} <span class=${'muted' + (dias <= 7 ? ' soon' : '')}>· ${dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : `daqui a ${dias} dias`}</span></h2>
+        <ul class="rows">${g.itens.map((e) => {
+          const st = D.preopEstado(e);
+          const urgente = !st.pronto && dias <= 7;
+          return html`<li class=${'row' + (urgente ? ' row-risk' : st.pronto ? ' row-ready' : '')} key=${e.id}>
+            <div class="row-main">
+              <${Pt} processo=${e.processo} nome=${e.nome} sub=${e.idade ? e.idade + ' anos' : ''} />
+              <p class="row-dx">${e.diagnostico}<span class="muted"> — ${e.cirurgia || 'cirurgia por definir'}</span></p>
+              <div class="row-meta"><span class="muted">${D.salaLabel(D.salaOf(e))}</span>${e.tipoAdmissao && html`<${Chip}>${e.tipoAdmissao.toLowerCase()}<//>`}${e.estomaterapia && html`<${Chip}>estomaterapia<//>`}</div>
+              <${PreopChecks} e=${e} />
+              <div class="two-inline">
+                <${InlineText} value=${e.alerta} placeholder="Alerta (ex.: anticoagulado)" onCommit=${(v) => update('lista', e.id, { alerta: v })} className="alert-input" />
+                <${InlineText} value=${e.notas} placeholder="Notas" multiline onCommit=${(v) => update('lista', e.id, { notas: v })} />
+              </div>
+            </div>
+            <div class="row-side">
+              <span class=${'preop-count' + (st.pronto ? ' ok' : urgente ? ' risk' : '')}>${st.pronto ? 'Pronto' : `${st.feitos}/${st.total}`}</span>
+              ${!st.pronto && html`<span class="small muted">falta: ${st.faltam.map((i) => i.curto).join(', ')}</span>`}
+            </div>
+            <div class="row-actions">
+              <${Btn} kind="quiet" small icon="print" title="Informação para casa" onClick=${() => openDialog(InfoDomicilioDialog, { id: e.id })} />
+              <${Btn} kind="quiet" small icon="edit" title="Dados do doente" onClick=${() => openDialog(ListaForm, { id: e.id })} />
+              <${PtLinks} processo=${e.processo} />
+            </div>
+          </li>`;
+        })}</ul>
+      </section>`;
+    })}
   </div>`;
 }

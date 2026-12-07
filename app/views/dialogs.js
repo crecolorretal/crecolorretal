@@ -49,7 +49,7 @@ export function RgoForm({ close, id, preset }) {
       <${Field} label="Data do grupo"><${DateInput} value=${f.dataGrupo} onChange=${s('dataGrupo')} /><//>
       <${Field} label="Diagnóstico" wide><${Input} value=${f.diagnostico} onInput=${s('diagnostico')} /><//>
       <${Field} label="Consulta"><${Seg} value=${f.presencial} onChange=${s('presencial')} options=${choices('presencial')} /><//>
-      <${Field} label="Estado"><${Select} value=${f.status} onChange=${s('status')} options=${['Espera', 'Realizado', 'Cancelado']} /><//>
+      <${Field} label="Estado"><${Select} value=${f.status} onChange=${s('status')} options=${['Espera', D.ESTADO_RGO_ESTUDO, 'Realizado', 'Cancelado']} /><//>
       <div class="field field-wide"><span class="field-label">Exames pedidos</span>
         ${exRow('tc', 'TC')}${exRow('rmn', 'RM')}${exRow('colono', 'Colonoscopia')}
         <div class="exam-row"><${Check} checked=${ex.outro} onChange=${(v) => setEx('outro', v)} label="Outro" />${ex.outro && html`<${Input} value=${ex.outroTxt} onInput=${(v) => setF({ ...f, exames: { ...ex, outroTxt: v } })} placeholder="Qual?" />`}</div>
@@ -109,47 +109,15 @@ export function ListaForm({ close, id, preset }) {
       <${Field} label="Data da LIC"><${DateInput} value=${f.dataLIC} onChange=${s('dataLIC')} /><//>
       <${Field} label="N.º da LIC"><${Input} value=${f.numLIC} onInput=${s('numLIC')} /><//>
       <${Field} label="Estado da LIC"><${Select} value=${f.estadoLIC} onChange=${s('estadoLIC')} options=${choices('estadoLIC')} /><//>
-      <${Field} label="Pré-operatório"><${DateInput} value=${f.dataPreOp} onChange=${s('dataPreOp')} /><//>
+      <${Field} label="Consentimento assinado"><${DateInput} value=${f.consentimento} onChange=${s('consentimento')} /><//>
+      <${Field} label="Análises com coagulação"><${DateInput} value=${f.preopAnalises} onChange=${s('preopAnalises')} /><//>
+      <${Field} label="ECG"><${DateInput} value=${f.preopEcg} onChange=${s('preopEcg')} /><//>
+      <${Field} label="RX tórax"><${DateInput} value=${f.preopRx} onChange=${s('preopRx')} /><//>
       <${Field} label="Consulta de estomaterapia"><${Seg} small value=${f.estomaterapia ? 'Sim' : 'Não'} onChange=${(v) => setF({ ...f, estomaterapia: v === 'Sim' })} options=${['Sim', 'Não']} /><//>
-      <${Field} label="Alerta" className="span-3" hint="Aparece destacado no bloco e no secretariado (ex.: anticoagulado, alergias)."><${Input} value=${f.alerta} onInput=${s('alerta')} /><//>
+      <${Field} label="Alerta" className="span-2" hint="Aparece destacado no bloco e no secretariado (ex.: anticoagulado, alergias)."><${Input} value=${f.alerta} onInput=${s('alerta')} /><//>
       <${Field} label="Notas" wide><${TextArea} value=${f.notas} onInput=${s('notas')} /><//>
     </div>
   <//>`;
-}
-
-// ── Marcar / remarcar consulta de pré-operatório ────────────────────────────
-export function PreOpDialog({ close, id }) {
-  const e = get('lista', id);
-  const [data, setData] = useState(e?.dataPreOp || D.nextPreop());
-  const [estoma, setEstoma] = useState(!!e?.estomaterapia);
-  const futuras = D.preOpDatasFuturas();
-  const proximas = [0, 1, 2, 3].map((i) => addDays(D.nextPreop(), i * 7));
-  const opts = [...new Set([...proximas, ...futuras.map((x) => x.data)])].sort();
-  const count = (d) => futuras.find((x) => x.data === d)?.n || 0;
-  const save = () => {
-    update('lista', id, { dataPreOp: data, estomaterapia: estoma, preOpMarcado: data === e.dataPreOp ? e.preOpMarcado : false, estomaMarcado: estoma ? e.estomaMarcado : false });
-    toast(data ? `Pré-operatório marcado para ${fmt(data, 'wd')}.` : 'Pré-operatório desmarcado.');
-    close(true);
-  };
-  if (!e) return null;
-  return html`<${Modal} title="Consulta de pré-operatório" size="md" onClose=${() => close(false)} footer=${html`
-      ${e.dataPreOp && html`<${Btn} kind="danger-quiet" onClick=${() => { update('lista', id, { dataPreOp: '', preOpMarcado: false }); close(true); }}>Desmarcar<//>`}
-      <span class="grow"></span>
-      <${Btn} kind="ghost" onClick=${() => close(false)}>Cancelar<//>
-      <${Btn} kind="primary" onClick=${save} disabled=${!data}>Marcar<//>`}>
-    <p class="dialog-pt"><strong>${e.processo}</strong> ${e.nome}</p>
-    <div class="date-picks">
-      ${opts.map((d) => html`<button type="button" class=${'date-pick' + (d === data ? ' on' : '')} onClick=${() => setData(d)}><strong>${fmt(d, 'dm')}</strong><small>${fmt(d, 'wdname').split('-')[0]}</small><span>${count(d)} ${count(d) === 1 ? 'doente' : 'doentes'}</span></button>`)}
-    </div>
-    <div class="form-row">
-      <${Field} label="Outra data"><${DateInput} value=${data} onChange=${setData} /><//>
-      <${Check} checked=${estoma} onChange=${setEstoma} label="Pedir consulta de estomaterapia" />
-    </div>
-  <//>`;
-}
-
-export function openPreOp(id) {
-  return openDialog(PreOpDialog, { id });
 }
 
 // ── Escolher uma data de reunião de grupo ───────────────────────────────────
@@ -180,25 +148,34 @@ export function pickRgoDate(opts) {
 // ── Decisão do grupo ────────────────────────────────────────────────────────
 export function DecisionDialog({ close, id }) {
   const r = get('rgo', id);
-  const [f, setF] = useState({ decisao: r.decisao || '', intuito: r.intuito || '', notas: r.notas || '', tarefa: '', tipoNeoadj: '' });
+  const [f, setF] = useState({ decisao: r.decisao || '', intuito: r.intuito || '', notas: r.notas || '', tarefa: '', tipoNeoadj: '', examesPedidos: [] });
   const s = set(f, setF);
   const acao = f.decisao ? D.acaoDaDecisao(f.decisao, f.intuito) : '';
+  const toggleExame = (t) => setF({ ...f, examesPedidos: f.examesPedidos.includes(t) ? f.examesPedidos.filter((x) => x !== t) : [...f.examesPedidos, t] });
+  const [outroExame, setOutroExame] = useState('');
   const save = async () => {
     if (!f.decisao) return toast('Escolhe a decisão.', 'warn');
-    const res = D.aplicarDecisao(r, f);
+    const pedidos = [...f.examesPedidos, ...(outroExame.trim() ? [outroExame.trim()] : [])];
+    if (acao === 'estudo' && !pedidos.length) return toast('Escolhe os exames a pedir.', 'warn');
+    const res = D.aplicarDecisao(r, { ...f, examesPedidos: pedidos });
     close(true);
     if (res.aviso) toast(res.aviso, 'warn');
     if (res.acao === 'lista') {
-      toast('Inscrito na lista de espera como prioritário.');
-      await openPreOp(res.listaId);
+      toast('Inscrito na lista de espera como prioritário. Falta marcar o bloco.');
     } else if (res.acao === 'neoadj') {
       toast('Acrescentado ao seguimento de neoadjuvância.');
+    } else if (res.acao === 'estudo') {
+      toast(r.tipo === 'Pós-neoadjuvância' ? 'Voltou ao Reestadiamento. Regressa ao grupo quando os exames estiverem feitos.' : 'Voltou para a Consulta. Regressa ao grupo quando os exames estiverem feitos.');
+    } else if (res.acao === 'oncologia') {
+      toast('Passou ao Follow-up com adjuvância proposta. O secretariado tem uma tarefa para marcar a consulta de Oncologia.');
+    } else if (res.acao === 'followup') {
+      toast('Passou ao Follow-up.');
     } else if (res.acao === 'remarcar') {
       const d = await pickRgoDate({ title: 'Voltar a discutir em', nome: `${r.processo} ${r.nome}` });
       if (d) { update('rgo', id, { dataGrupo: d, consultaMarcada: false }); toast(`Remarcado para ${fmt(d, 'wd')}.`); }
     } else toast('Decisão registada.');
   };
-  const hint = { lista: 'Vai inscrever o doente na lista de espera (prioritário, oncológico) e propor a data de pré-operatório.', neoadj: 'Vai acrescentar o doente ao seguimento de neoadjuvância.', remarcar: 'O doente volta a ficar à espera de grupo; escolhes a nova data a seguir.', concluir: 'A discussão fica fechada.' }[acao];
+  const hint = { lista: 'Vai inscrever o doente na lista de espera (prioritário, oncológico), com a LIC e o consentimento registados na Consulta.', neoadj: 'Vai acrescentar o doente ao seguimento de neoadjuvância.', remarcar: 'O doente volta a ficar à espera de grupo; escolhes a nova data a seguir.', estudo: 'O doente volta para a Consulta (ou para o Reestadiamento) com estes exames pedidos. Quando estiverem feitos, regressa sozinho à reunião de grupo.', oncologia: 'O doente passa ao Follow-up com a adjuvância «proposta»; fica uma tarefa para o secretariado marcar a consulta de Oncologia.', followup: 'O doente passa ao Follow-up (vigilância em consulta).', concluir: 'A discussão fica fechada.' }[acao];
   return html`<${Modal} title="Decisão do grupo" size="md" onClose=${() => close(false)} footer=${html`
       <${Btn} kind="ghost" onClick=${() => close(false)}>Cancelar<//>
       <${Btn} kind="primary" onClick=${save}>Registar decisão<//>`}>
@@ -206,6 +183,9 @@ export function DecisionDialog({ close, id }) {
     <div class="form-grid">
       <${Field} label="Decisão"><${Select} value=${f.decisao} onChange=${s('decisao')} options=${choices('decisao')} placeholder="—" /><//>
       <${Field} label="Intuito"><${Select} value=${f.intuito} onChange=${s('intuito')} options=${choices('intuito')} placeholder="—" /><//>
+      ${acao === 'estudo' && html`<div class="field field-wide"><span class="field-label">Exames a pedir</span>
+        <div class="exam-pick">${choices('tipoExame').map((t) => html`<${Check} checked=${f.examesPedidos.includes(t)} onChange=${() => toggleExame(t)} label=${t} />`)}</div>
+        <input class="input" placeholder="Outro exame (opcional)" value=${outroExame} onInput=${(e) => setOutroExame(e.target.value)} /></div>`}
       ${acao === 'neoadj' && html`<${Field} label="Tipo de neoadjuvância"><${Select} value=${f.tipoNeoadj} onChange=${s('tipoNeoadj')} options=${choices('tipoNeoadj')} placeholder="—" /><//>`}
       <${Field} label="Notas" wide><${TextArea} value=${f.notas} onInput=${s('notas')} rows=${2} /><//>
       <${Field} label="Tarefa para a equipa (opcional)" wide hint="Ex.: pedir revisão de lâminas. Aparece em «Para fazer» no Início."><${Input} value=${f.tarefa} onInput=${s('tarefa')} /><//>

@@ -1,0 +1,229 @@
+// Estatística clínica: datas do percurso de cada doente, intervalos entre etapas,
+// sobrevida (Kaplan-Meier) e morbimortalidade cirúrgica.
+import { list, get } from './store.js';
+import { today, diffDays } from './dates.js';
+import * as D from './domain.js';
+import { grupoEstadio, clavienGrave, COMPLICACOES, temComplicacao } from './clinico.js';
+
+const NAO_ESTADIAMENTO = /consentimento|\bLIC\b|inscri/i;
+const minData = (...ds) => ds.filter(Boolean).sort()[0] || '';
+const maxData = (...ds) => ds.filter(Boolean).sort().pop() || '';
+
+// Datas-chave do percurso de um doente (o que faltar fica vazio).
+export function percurso(processo) {
+  const ficha = D.doenteDe(processo);
+  const estudos = list('estudo', (e) => e.processo === processo && e.estado !== 'Cancelado').sort((a, b) => String(a.dataConsulta).localeCompare(String(b.dataConsulta)));
+  const iniciais = estudos.filter((e) => e.fase !== 'reestadiamento');
+  const primeiro = iniciais[0] || null;
+  const examesIni = primeiro ? D.examesDe(primeiro.id) : [];
+  const feitos = examesIni.filter((x) => x.estado === 'realizado' && x.dataRealizado && !NAO_ESTADIAMENTO.test(x.tipo));
+  const estadiamento = primeiro && primeiro.estado !== 'Em estudo' ? maxData(...feitos.map((x) => x.dataRealizado)) : '';
+  const colono = minData(...examesIni.filter((x) => /colonoscopia/i.test(x.tipo) && x.estado === 'realizado').map((x) => x.dataRealizado));
+  const primeiraConsulta = minData(ficha?.dataPrimeiraConsulta, ...iniciais.map((e) => e.dataConsulta));
+
+  const disc = D.discussoesDe(processo);
+  const op = D.operadoIndice(processo);
+  const cirurgia = op?.dataCir || '';
+  const grupo1 = disc.find((d) => d.tipo !== 'Pós-operatório' && (!primeiraConsulta || d.data >= primeiraConsulta) && (!cirurgia || d.data <= cirurgia)) || null;
+  const neo = list('neoadj', (n) => n.processo === processo).sort((a, b) => String(a.dataDecisao).localeCompare(String(b.dataDecisao)))[0] || null;
+  const nd = neo ? D.datasNeoadj(neo) : {};
+  const reest = neo?.reestId ? get('estudo', neo.reestId) : null;
+  const reestFim = reest && reest.estado !== 'Em estudo' ? maxData(...D.examesDe(reest.id).filter((x) => x.estado === 'realizado').map((x) => x.dataRealizado)) : '';
+  const decCir = cirurgia ? disc.filter((d) => d.data <= cirurgia && D.acaoDaDecisao(d.decisao, d.intuito) === 'lista').pop() : null;
+  const grupoPosOp = cirurgia ? disc.find((d) => d.data > cirurgia) || null : null;
+  const fu = D.followupDe(processo);
+  const obito = fu?.dataObito || '';
+  const ultimaConsulta = fu?.dataUltimaConsulta || '';
+  const recidiva = fu?.recidivaLocal ? fu.dataRecidivaLocal : '';
+  const metastase = fu?.metastases ? fu.dataMetastases : '';
+  const ultimoContacto = minData(maxData(ultimaConsulta, cirurgia, fu?.adjInicio, fu?.adjFim, recidiva, metastase, fu?.dataConsultaOncologia), today());
+  const diagnostico = ficha?.dataDiagnostico || colono || primeiraConsulta || grupo1?.data || cirurgia || '';
+  return {
+    processo, nome: ficha?.nome || op?.nome || primeiro?.nome || fu?.nome || '', ficha, op, fu, neo,
+    localizacao: ficha?.localizacao || (['Cólon', 'Recto', 'Canal anal'].includes(op?.tipoPatologia) ? op.tipoPatologia : '') || primeiro?.tipoPatologia || '',
+    diagnostico, diagnosticoEstimado: !ficha?.dataDiagnostico && !!diagnostico,
+    primeiraConsulta, estadiamento, grupo1: grupo1?.data || '', decisaoGrupo1: grupo1?.decisao || '',
+    neoDecisao: neo?.dataDecisao || '', neoInicio: neo?.dataInicio || nd.dataInicio || '', neoFim: neo?.dataFim || nd.dataFim || '', reestFim, grupoPosNeo: neo?.dataGrupo || '',
+    decisaoCirurgia: decCir?.data || '', cirurgia, grupoPosOp: grupoPosOp?.data || '', decisaoPosOp: grupoPosOp?.decisao || '',
+    adjDecisao: fu?.dataDecisaoAdj || grupoPosOp?.data || '', adjInicio: fu?.adjInicio || '', adjFim: fu?.adjFim || '',
+    ultimaConsulta, ultimoContacto, obito, recidiva, metastase,
+    estadio: D.estadioDe(op) || fu?.estadioManual || ''
+  };
+}
+
+export const INTERVALOS = [
+  { id: 'consulta_estadiamento', label: '1.ª consulta → estadiamento completo', de: 'primeiraConsulta', ate: 'estadiamento' },
+  { id: 'estadiamento_grupo', label: 'Estadiamento completo → 1.ª reunião de grupo', de: 'estadiamento', ate: 'grupo1' },
+  { id: 'consulta_grupo', label: '1.ª consulta → 1.ª reunião de grupo', de: 'primeiraConsulta', ate: 'grupo1' },
+  { id: 'grupo_neoadj', label: 'Reunião de grupo → início da neoadjuvância', de: 'neoDecisao', ate: 'neoInicio' },
+  { id: 'grupo_cirurgia', label: 'Decisão de cirurgia no grupo → cirurgia', de: 'decisaoCirurgia', ate: 'cirurgia' },
+  { id: 'neoadj_cirurgia', label: 'Fim da neoadjuvância → cirurgia', de: 'neoFim', ate: 'cirurgia' },
+  { id: 'cirurgia_grupo', label: 'Cirurgia → reunião de grupo pós-operatória', de: 'cirurgia', ate: 'grupoPosOp' },
+  { id: 'grupo_adjuvancia', label: 'Reunião de grupo pós-operatória → início da adjuvância', de: 'adjDecisao', ate: 'adjInicio' },
+  { id: 'consulta_cirurgia', label: '1.ª consulta → cirurgia (percurso completo)', de: 'primeiraConsulta', ate: 'cirurgia' },
+  { id: 'diagnostico_ultima', label: 'Diagnóstico → última consulta (tempo de follow-up)', de: 'diagnostico', ate: 'ultimaConsulta' }
+];
+
+export function intervalo(pc, iv) {
+  const a = pc[iv.de], b = pc[iv.ate];
+  if (!a || !b || b < a) return null;
+  return diffDays(a, b);
+}
+
+export function quantil(sorted, q) {
+  if (!sorted.length) return null;
+  const pos = (sorted.length - 1) * q;
+  const lo = Math.floor(pos), hi = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+
+export function resumo(vals) {
+  const s = vals.filter((v) => v !== null && v !== undefined && !Number.isNaN(v)).sort((a, b) => a - b);
+  if (!s.length) return { n: 0 };
+  return { n: s.length, mediana: quantil(s, 0.5), p25: quantil(s, 0.25), p75: quantil(s, 0.75), media: s.reduce((a, b) => a + b, 0) / s.length, min: s[0], max: s[s.length - 1] };
+}
+
+// Doentes oncológicos: os que têm ficha, follow-up ou cirurgia oncológica.
+export function processosOncologicos() {
+  const set = new Set();
+  for (const f of list('followup')) set.add(f.processo);
+  for (const o of list('operados', (x) => x.oncologico || x.principal)) set.add(o.processo);
+  for (const e of list('estudo')) set.add(e.processo);
+  for (const d of list('doentes')) set.add(d.processo);
+  set.delete('');
+  return [...set];
+}
+
+// ── Kaplan-Meier com IC 95 % (Greenwood, transformação log-log) ─────────────
+export function kaplanMeier(items) {
+  const xs = items.filter((x) => x && x.t >= 0).sort((a, b) => a.t - b.t || b.e - a.e);
+  let n = xs.length, s = 1, gw = 0;
+  const steps = [{ t: 0, s: 1, gw: 0, n, d: 0 }];
+  const censuras = [];
+  let i = 0;
+  while (i < xs.length) {
+    const t = xs[i].t;
+    let d = 0, c = 0;
+    while (i < xs.length && xs[i].t === t) { if (xs[i].e) d++; else c++; i++; }
+    if (d > 0) {
+      s *= 1 - d / n;
+      if (n - d > 0) gw += d / (n * (n - d));
+      steps.push({ t, s, gw, n, d });
+    }
+    if (c > 0) censuras.push({ t, s, c });
+    n -= d + c;
+  }
+  return { steps, censuras, items: xs, maxT: xs.length ? xs[xs.length - 1].t : 0, n: xs.length, eventos: xs.filter((x) => x.e).length };
+}
+
+export function kmEm(km, t) {
+  if (!km.n) return null;
+  let st = km.steps[0];
+  for (const x of km.steps) { if (x.t <= t) st = x; else break; }
+  if (t > km.maxT && st.s > 0) return { s: st.s, lo: null, hi: null, nRisco: 0, semSeguimento: true };
+  const nRisco = km.items.filter((x) => x.t >= t).length;
+  let lo = null, hi = null;
+  if (st.s > 0 && st.s < 1 && st.gw > 0) {
+    const se = Math.sqrt(st.gw) / Math.abs(Math.log(st.s));
+    lo = Math.pow(st.s, Math.exp(1.96 * se));
+    hi = Math.pow(st.s, Math.exp(-1.96 * se));
+  }
+  return { s: st.s, lo, hi, nRisco, eventos: km.items.filter((x) => x.e && x.t <= t).length };
+}
+
+export const ANO = 365.25;
+
+// Coorte para sobrevida. origem: 'diagnostico' ou 'cirurgia'.
+// SG: evento = óbito. SLD (só operados sem M1 e sem R2): evento = recidiva local, metástases ou óbito.
+export function coorteSobrevida({ origem = 'diagnostico', loc = '', estadio = '', anoDe = '', anoAte = '', so = 'operados' } = {}) {
+  const out = [];
+  for (const p of processosOncologicos()) {
+    const pc = percurso(p);
+    if (so === 'operados' && !pc.cirurgia) continue;
+    if (!pc.fu && !pc.cirurgia) continue;
+    const ini = origem === 'cirurgia' ? pc.cirurgia : pc.diagnostico;
+    if (!ini) continue;
+    const ref = pc.cirurgia || pc.diagnostico;
+    const ano = (ref || '').slice(0, 4);
+    if (anoDe && ano < anoDe) continue;
+    if (anoAte && ano > anoAte) continue;
+    if (loc && pc.localizacao !== loc) continue;
+    if (estadio && grupoEstadio(pc.estadio) !== estadio) continue;
+    const fimOs = pc.obito || pc.ultimoContacto || ini;
+    const os = pc.obito && pc.obito >= ini ? { t: diffDays(ini, pc.obito), e: 1 } : { t: Math.max(0, diffDays(ini, fimOs)), e: 0 };
+    let dfs = null;
+    const op = pc.op;
+    const elegivel = pc.cirurgia && !(op && (/^M1/.test(op.hM || '') || op.hR === 'R2'));
+    if (elegivel) {
+      const ev = [pc.recidiva, pc.metastase, pc.obito].filter((d) => d && d >= pc.cirurgia).sort()[0];
+      dfs = ev ? { t: diffDays(pc.cirurgia, ev), e: 1 } : { t: Math.max(0, diffDays(pc.cirurgia, pc.ultimoContacto || pc.cirurgia)), e: 0 };
+    }
+    out.push({ processo: p, pc, os, dfs });
+  }
+  return out;
+}
+
+// Mortalidade pós-operatória a 30 e 90 dias (só cirurgias com tempo suficiente desde a operação, ou já falecidos).
+export function mortalidadePosOp(ops) {
+  const r = {};
+  for (const dias of [30, 90]) {
+    let n = 0, m = 0;
+    for (const o of ops) {
+      const fu = D.followupDe(o.processo);
+      const morreu = fu?.dataObito && fu.dataObito >= o.dataCir && diffDays(o.dataCir, fu.dataObito) <= dias;
+      if (!morreu && diffDays(o.dataCir, today()) < dias) continue;
+      n++;
+      if (morreu) m++;
+    }
+    r[dias] = { n, m, taxa: n ? m / n : null };
+  }
+  return r;
+}
+
+const pct = (a, b) => ({ n: a, de: b, taxa: b ? a / b : null });
+
+export function morbilidade(ops) {
+  const comClavien = ops.filter((o) => o.clavien);
+  const comAnast = ops.filter((o) => o.anastomose && o.anastomose !== 'Sem anastomose');
+  const tentLap = ops.filter((o) => ['Laparoscópica', 'Laparoscópica convertida', 'Robótica'].includes(o.abordagem));
+  const internamento = ops.filter((o) => o.dataAlta && o.dataAlta >= o.dataCir).map((o) => diffDays(o.dataCir, o.dataAlta));
+  return {
+    n: ops.length,
+    completos: ops.filter((o) => !D.registoEmFalta(o).length).length,
+    complicacoes: pct(comClavien.filter((o) => o.clavien !== '0' || temComplicacao(o)).length, comClavien.length),
+    graves: pct(comClavien.filter((o) => clavienGrave(o.clavien)).length, comClavien.length),
+    porTipo: COMPLICACOES.map((c) => ({ ...c, ...pct(ops.filter((o) => o[c.key]).length, c.key === 'compDeiscencia' ? comAnast.length : ops.length) })),
+    reintervencoes: ops.reduce((a, o) => a + (o.reops || []).length, 0),
+    conversao: pct(tentLap.filter((o) => o.abordagem === 'Laparoscópica convertida').length, tentLap.length),
+    duracao: resumo(ops.map((o) => Number(o.duracao)).filter((x) => x > 0)),
+    internamento: resumo(internamento),
+    clavien: contar(comClavien, (o) => o.clavien),
+    asa: contar(ops.filter((o) => o.asa), (o) => 'ASA ' + o.asa),
+    abordagem: contar(ops.filter((o) => o.abordagem), (o) => o.abordagem),
+    estoma: contar(ops.filter((o) => o.estoma), (o) => o.estoma)
+  };
+}
+
+export function qualidadeHistologia(ops) {
+  const h = ops.filter(D.temHistologia);
+  const gg = h.filter((o) => o.hGg !== '' && o.hGg !== undefined).map((o) => Number(o.hGg)).filter((x) => !Number.isNaN(x));
+  const rectos = h.filter((o) => o.hCrm !== '' && o.hCrm !== undefined);
+  const yp = h.filter((o) => o.hPrefixo === 'yp');
+  return {
+    n: h.length,
+    gg: resumo(gg),
+    gg12: pct(gg.filter((x) => x >= 12).length, gg.length),
+    r0: pct(h.filter((o) => o.hR === 'R0').length, h.filter((o) => o.hR).length),
+    crm: pct(rectos.filter(D.crmPositiva).length, rectos.length),
+    mesos: pct(h.filter((o) => o.hMesos === 'Completo').length, h.filter((o) => o.hMesos).length),
+    pcr: pct(yp.filter((o) => o.hT === 'T0' && o.hN === 'N0').length, yp.length),
+    emvi: pct(h.filter((o) => o.hEmvi === 'Sim').length, h.filter((o) => o.hEmvi).length),
+    estadio: contar(h.filter((o) => D.estadioDe(o)), (o) => grupoEstadio(D.estadioDe(o)) || '—')
+  };
+}
+
+export function contar(arr, fn) {
+  const m = new Map();
+  for (const x of arr) { const k = fn(x) || '—'; m.set(k, (m.get(k) || 0) + 1); }
+  return [...m.entries()].map(([label, value]) => ({ label, value }));
+}

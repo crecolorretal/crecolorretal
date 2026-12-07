@@ -158,8 +158,16 @@ export function InlineDate({ value, onCommit, placeholder = '—' }) {
 }
 
 // ── Identificação do doente ─────────────────────────────────────────────────
+// Carregar no nome abre a ficha do doente (o diálogo é registado por main.js).
+let ptHandler = null;
+export function setPtHandler(fn) { ptHandler = fn; }
+
 export function Pt({ processo, nome, sub }) {
-  return html`<div class="pt"><span class="pt-proc">${processo || '—'}</span><span class="pt-nome">${nome || 'Sem nome'}</span>${sub && html`<span class="pt-sub">${sub}</span>`}</div>`;
+  const abrir = (e) => { e.stopPropagation(); ptHandler && ptHandler(processo, nome); };
+  const clicavel = !!(ptHandler && processo);
+  return html`<div class="pt"><span class="pt-proc">${processo || '—'}</span>${clicavel
+    ? html`<button type="button" class="pt-nome pt-link" title="Abrir a ficha do doente" onClick=${abrir}>${nome || 'Sem nome'}</button>`
+    : html`<span class="pt-nome">${nome || 'Sem nome'}</span>`}${sub && html`<span class="pt-sub">${sub}</span>`}</div>`;
 }
 
 export function Chip({ tone = 'neutral', children, title }) {

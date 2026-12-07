@@ -64,10 +64,11 @@ function AddPatientDialog({ close, salaId }) {
 function planoHtml(sala, doentes, { sec = false } = {}) {
   const pessoas = (sala.cirurgioes || []).map((id) => get('pessoas', id)?.nome).filter(Boolean).join(', ');
   const head = `<p><strong>${escapeHtml(fmt(sala.data, 'long'))}</strong> — ${escapeHtml(D.salaLabel(sala))}${pessoas ? '<br>Cirurgiões: ' + escapeHtml(pessoas) : ''}${sala.notas ? '<br>Notas: ' + escapeHtml(sala.notas) : ''}</p>`;
-  const cols = sec ? ['#', 'Processo', 'Nome', 'Admissão', 'Diagnóstico / cirurgia', 'Pré-op', 'Anestesia', 'Análises', 'ECG', 'Contacto', 'Alerta'] : ['#', 'Processo', 'Nome', 'Idade', 'Admissão', 'Diagnóstico', 'Cirurgia', 'Alerta'];
+  const ok = (v) => (v ? '✓' : '—');
+  const cols = sec ? ['#', 'Processo', 'Nome', 'Admissão', 'Diagnóstico / cirurgia', 'CI', 'Análises', 'ECG', 'RX', 'Anestesia', 'Contacto', 'Alerta'] : ['#', 'Processo', 'Nome', 'Idade', 'Admissão', 'Diagnóstico', 'Cirurgia', 'Pré-op', 'Alerta'];
   const rows = doentes.map((e) => sec
-    ? [e.ordem, e.processo, e.nome, e.tipoAdmissao, `${e.diagnostico} — ${e.cirurgia}`, fmt(e.dataPreOp, 'dm'), fmt(e.sec?.anestesia, 'dm'), fmt(e.sec?.analises, 'dm'), fmt(e.sec?.ecg, 'dm'), fmt(e.sec?.contacto, 'dm'), e.alerta]
-    : [e.ordem, e.processo, e.nome, e.idade, e.tipoAdmissao, e.diagnostico, e.cirurgia, e.alerta]);
+    ? [e.ordem, e.processo, e.nome, e.tipoAdmissao, `${e.diagnostico} — ${e.cirurgia}`, ok(e.consentimento), ok(e.preopAnalises), ok(e.preopEcg), ok(e.preopRx), fmt(e.sec?.anestesia, 'dm'), fmt(e.sec?.contacto, 'dm'), e.alerta]
+    : [e.ordem, e.processo, e.nome, e.idade, e.tipoAdmissao, e.diagnostico, e.cirurgia, D.preopEstado(e).pronto ? 'completo' : 'falta ' + D.preopEstado(e).faltam.map((i) => i.curto).join(', '), e.alerta]);
   return head + htmlTable(cols, rows);
 }
 
@@ -128,7 +129,7 @@ function SalaDetail({ sala, marcar }) {
           ${e.alerta && html`<p class="row-alert"><${Icon} name="alert" size=${15} />${e.alerta}</p>`}
           <div class="row-meta">
             <${Select} value=${e.tipoAdmissao} options=${choices('tipoAdmissao')} onChange=${(v) => update('lista', e.id, { tipoAdmissao: v })} />
-            <span class="muted">pré-op ${e.dataPreOp ? fmt(e.dataPreOp, 'dm') : '—'}</span>
+            ${(() => { const st = D.preopEstado(e); return st.pronto ? html`<${Chip} tone="ok">pré-op completo<//>` : html`<a class="chip chip-warn" href="#/preop" title=${'Falta: ' + st.faltam.map((i) => i.label).join(', ')}>pré-op ${st.feitos}/${st.total}</a>`; })()}
             <${Check} checked=${e.processoAdmin} onChange=${(v) => update('lista', e.id, { processoAdmin: v })} label="Processo pronto" />
             ${e.agendado ? html`<${Dot} tone="ok">agendado pelo secretariado<//>` : html`<${Dot} tone="warn">por agendar<//>`}
           </div>
