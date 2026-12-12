@@ -5,6 +5,7 @@ import { fmt, today, diffDays } from '../dates.js';
 import * as D from '../domain.js';
 import { pickRgoDate } from './dialogs.js';
 import { abrirHistologia } from './cirurgia.js';
+import { ExcelBtn, exportarHistologia } from '../listas-excel.js';
 
 function HistoChips({ o }) {
   if (!D.temHistologia(o)) return null;
@@ -74,6 +75,7 @@ export function HistologiaView() {
     ${tab === 'pendentes' && html`
       <p class="callout small"><${Icon} name="route" /><span>Regista a histologia (pTNM, gânglios, R, CRM, mesos…) e leva o doente ao grupo: o resumo da cirurgia, das complicações e da histologia entra no relatório. No grupo decide-se <strong>Oncologia (adjuvância)</strong> ou <strong>Follow-up</strong>.</span></p>
       ${rows.length === 0 ? html`<${Empty} icon="flask" title="Sem histologias pendentes">Os doentes registados como operados com histologia pedida aparecem aqui.<//>` : html`<ul class="rows">${rows.map((o) => html`<${Row} o=${o} key=${o.id} />`)}</ul>`}`}
+    <div class="toolbar toolbar-end"><${ExcelBtn} small disabled=${!(tab === 'registadas' ? reg : rows).length} onClick=${() => exportarHistologia(tab === 'registadas' ? 'Histologias registadas' : 'Histologias pendentes', tab === 'registadas' ? reg : rows)} /></div>
     ${tab === 'registadas' && html`<div class="toolbar"><${Search} value=${busca} onInput=${setBusca} /></div>
       ${reg.length === 0 ? html`<${Empty} icon="flask" title="Sem histologias registadas" />` : html`<ul class="rows">${reg.map((o) => html`<${RegistadaRow} o=${o} key=${o.id} />`)}</ul>`}`}
   </div>`;

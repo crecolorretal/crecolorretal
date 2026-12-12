@@ -40,11 +40,13 @@ export function construirFolhas({ anonimizar = false } = {}) {
       sld = ev ? { t: diffDays(pc.cirurgia, ev), e: 1 } : { t: diffDays(pc.cirurgia, pc.ultimoContacto || pc.cirurgia), e: 0 };
     }
     const morte = (dias) => (pc.cirurgia ? (pc.obito && diffDays(pc.cirurgia, pc.obito) <= dias ? 1 : diffDays(pc.cirurgia, today()) >= dias ? 0 : '') : '');
-    return { processo: p, nome: pc.nome, pc, f, est, reest, o, fu, r1, idadeDx, sgDx, sgCir, sld, morte };
+    const dx = [o, est, list('rgo', (x) => x.processo === p)[0]].map((x) => (x && x.id ? D.dxDe(x, x.suspeita !== undefined && !x.diagnostico ? 'suspeita' : 'diagnostico') : null)).find((x) => x && x.dxTipo) || { dxTipo: '', dxLocal: '' };
+    return { processo: p, nome: pc.nome, pc, f, est, reest, o, fu, r1, idadeDx, sgDx, sgCir, sld, morte, dx };
   });
   const iv = A.INTERVALOS.map((x) => C(`Dias: ${x.label}`, 'num', (r) => A.intervalo(r.pc, x) ?? '', 16));
   const colsDoentes = [
     ...ID,
+    C('Diagnóstico (padronizado)', 'text', (r) => r.dx.dxTipo, 22), C('Localização do diagnóstico', 'text', (r) => r.dx.dxLocal || r.f.segmento, 18),
     C('Género', 'text', (r) => r.f.genero, 8), ...(anonimizar ? [] : [C('Data de nascimento', 'date', (r) => r.f.dataNasc)]),
     C('Idade ao diagnóstico', 'num', (r) => r.idadeDx, 10), C('Localização', 'text', (r) => r.pc.localizacao), C('Segmento', 'text', (r) => r.f.segmento, 18), C('CID-10', 'text', (r) => r.f.cid10, 8),
     C('Distância à margem anal (cm)', 'num', (r) => r.f.distanciaMA, 12), C('Data do diagnóstico', 'date', (r) => r.pc.diagnostico), C('Data do diagnóstico estimada', 'text', (r) => (r.pc.diagnosticoEstimado ? 'Sim' : '')),
@@ -59,8 +61,8 @@ export function construirFolhas({ anonimizar = false } = {}) {
     C('QT início', 'date', (r) => r.pc.neo?.qtInicio), C('QT fim', 'date', (r) => r.pc.neo?.qtFim), C('Fim da neoadjuvância', 'date', (r) => r.pc.neoFim),
     C('Reestadiamento ycT', 'text', (r) => r.reest.ycT, 8), C('ycN', 'text', (r) => r.reest.ycN, 7), C('ycM', 'text', (r) => r.reest.ycM, 7), C('Resposta clínica', 'text', (r) => r.reest.resposta), C('mrTRG', 'text', (r) => r.reest.mrTrg, 7),
     C('Data do grupo pós-neoadjuvância', 'date', (r) => r.pc.grupoPosNeo), C('Data da decisão de cirurgia', 'date', (r) => r.pc.decisaoCirurgia),
-    C('Data da cirurgia', 'date', (r) => r.pc.cirurgia), C('Cirurgia', 'text', (r) => r.o.cirurgia, 30), C('ICD-10-PCS', 'text', (r) => pcsTexto(r.o.pcs), 22), C('Urgente', 'text', (r) => (r.o.id ? sn(!!r.o.urgente) : ''), 8),
-    C('ASA', 'text', (r) => r.o.asa, 6), C('Abordagem', 'text', (r) => r.o.abordagem, 18), C('Anastomose', 'text', (r) => r.o.anastomose, 14), C('Técnica da anastomose', 'text', (r) => r.o.anastTecnica, 10),
+    C('Data da cirurgia', 'date', (r) => r.pc.cirurgia), C('Cirurgia', 'text', (r) => r.o.cirurgia, 30), C('Cirurgia (padronizada)', 'text', (r) => D.cirDe(r.o).cirTipo, 26), C('ICD-10-PCS', 'text', (r) => pcsTexto(r.o.pcs), 22), C('Urgente', 'text', (r) => (r.o.id ? sn(!!r.o.urgente) : ''), 8),
+    C('ASA', 'text', (r) => r.o.asa, 6), C('Abordagem', 'text', (r) => D.cirDe(r.o).abordagem, 14), C('Convertida para aberta', 'text', (r) => (r.o.id && D.cirDe(r.o).abordagem ? sn(D.cirDe(r.o).convertida) : ''), 9), C('Anastomose', 'text', (r) => r.o.anastomose, 14), C('Técnica da anastomose', 'text', (r) => r.o.anastTecnica, 10),
     C('Configuração da anastomose', 'text', (r) => r.o.anastConfig, 14), C('Estoma', 'text', (r) => r.o.estoma, 20), C('Duração (min)', 'num', (r) => r.o.duracao, 9),
     C('Data da alta', 'date', (r) => r.o.dataAlta), C('Internamento (dias)', 'num', (r) => (r.o.dataAlta && r.o.dataCir ? diffDays(r.o.dataCir, r.o.dataAlta) : ''), 10),
     C('Complicações', 'text', (r) => (r.o.clavien ? (r.o.clavien !== '0' || temComplicacao(r.o) ? 'Sim' : 'Não') : ''), 10),
@@ -118,8 +120,9 @@ export function construirFolhas({ anonimizar = false } = {}) {
 
   const ops = list('operados').sort((a, b) => String(a.dataCir).localeCompare(String(b.dataCir)));
   folhas.push(folha('Cirurgias', [
-    ...ID, C('Data', 'date', (o) => o.dataCir), C('Diagnóstico', 'text', (o) => o.diagnostico, 28), C('Cirurgia', 'text', (o) => o.cirurgia, 30), C('ICD-10-PCS', 'text', (o) => pcsTexto(o.pcs), 22),
-    C('Oncológica', 'text', (o) => sn(!!o.oncologico), 9), C('Cirurgia principal', 'text', (o) => sn(!!(o.principal ?? o.oncologico)), 9), C('Urgente', 'text', (o) => sn(!!o.urgente), 8), C('ASA', 'text', (o) => o.asa, 6), C('Abordagem', 'text', (o) => o.abordagem, 18),
+    ...ID, C('Data', 'date', (o) => o.dataCir), C('Diagnóstico', 'text', (o) => o.diagnostico, 28), C('Diagnóstico (padronizado)', 'text', (o) => D.dxDe(o).dxTipo, 22), C('Localização', 'text', (o) => D.dxDe(o).dxLocal, 16),
+    C('Cirurgia', 'text', (o) => o.cirurgia, 30), C('Cirurgia (padronizada)', 'text', (o) => D.cirDe(o).cirTipo, 26), C('ICD-10-PCS', 'text', (o) => pcsTexto(o.pcs), 22),
+    C('Oncológica', 'text', (o) => sn(!!o.oncologico), 9), C('Cirurgia principal', 'text', (o) => sn(!!(o.principal ?? o.oncologico)), 9), C('Urgente', 'text', (o) => sn(!!o.urgente), 8), C('ASA', 'text', (o) => o.asa, 6), C('Abordagem', 'text', (o) => D.cirDe(o).abordagem, 14), C('Convertida para aberta', 'text', (o) => (D.cirDe(o).abordagem ? sn(D.cirDe(o).convertida) : ''), 9),
     C('Anastomose', 'text', (o) => o.anastomose, 14), C('Técnica', 'text', (o) => o.anastTecnica, 10), C('Configuração', 'text', (o) => o.anastConfig, 14), C('Estoma', 'text', (o) => o.estoma, 20), C('Duração (min)', 'num', (o) => o.duracao, 9),
     C('Data da alta', 'date', (o) => o.dataAlta), C('Internamento (dias)', 'num', (o) => (o.dataAlta ? diffDays(o.dataCir, o.dataAlta) : ''), 9),
     ...COMPLICACOES.map((c) => C(c.label, 'text', (o) => (o.clavien ? sn(!!o[c.key]) : ''), 12)), C('Outras complicações', 'text', (o) => o.compOutras, 20), C('Clavien-Dindo', 'text', (o) => o.clavien, 8),
@@ -144,7 +147,8 @@ export function construirFolhas({ anonimizar = false } = {}) {
   ], list('followup').sort((a, b) => String(a.dataCir).localeCompare(String(b.dataCir)))));
 
   folhas.push(folha('Lista de espera', [
-    ...ID, C('Lista', 'text', (e) => e.lista, 12), C('Diagnóstico', 'text', (e) => e.diagnostico, 28), C('Cirurgia proposta', 'text', (e) => e.cirurgia, 28), C('Oncológico', 'text', (e) => sn(!!e.oncologico), 9),
+    ...ID, C('Lista', 'text', (e) => e.lista, 12), C('Diagnóstico', 'text', (e) => e.diagnostico, 28), C('Diagnóstico (padronizado)', 'text', (e) => D.dxDe(e).dxTipo, 22),
+    C('Cirurgia proposta', 'text', (e) => e.cirurgia, 28), C('Cirurgia (padronizada)', 'text', (e) => D.cirDe(e).cirTipo, 26), C('Abordagem prevista', 'text', (e) => D.cirDe(e).abordagem, 14), C('Oncológico', 'text', (e) => sn(!!e.oncologico), 9),
     C('Prioridade', 'text', (e) => e.prioridade, 12), C('Data da LIC', 'date', (e) => e.dataLIC), C('Dias em lista', 'num', (e) => (e.dataLIC ? diffDays(e.dataLIC, today()) : ''), 8), C('Estado', 'text', (e) => e.status, 10),
     C('Bloco', 'date', (e) => D.salaOf(e)?.data || ''), C('Consentimento', 'date', (e) => e.consentimento), C('Análises', 'date', (e) => e.preopAnalises), C('ECG', 'date', (e) => e.preopEcg), C('RX tórax', 'date', (e) => e.preopRx)
   ], list('lista', (e) => e.status !== 'Cancelado').sort((a, b) => String(a.dataLIC).localeCompare(String(b.dataLIC)))));

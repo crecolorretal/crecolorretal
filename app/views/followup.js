@@ -5,6 +5,7 @@ import { useDB, useRoute, go, PageHead, Tabs, Btn, Pt, Chip, Seg, Select, Field,
 import { today, fmt, diffDays, addMonths } from '../dates.js';
 import * as D from '../domain.js';
 import { STATUS_FU, LOCAL_METS, CAUSA_OBITO, ADJUVANCIA, ADJ_ESQUEMA } from '../clinico.js';
+import { ExcelBtn, exportarFollowup } from '../listas-excel.js';
 
 const TOM = { 'Vivo sem doença': 'ok', 'Vivo com doença': 'warn', 'Falecido': 'risk', 'Perdido para follow-up': 'neutral' };
 
@@ -146,7 +147,7 @@ export function FollowupView() {
     <${Tabs} value=${tab} onChange=${(v) => go('followup', { tab: v })} tabs=${[
       { value: 'ativos', label: 'Em follow-up', n: ativos.length }, { value: 'atraso', label: 'Consulta em atraso', n: atraso.length },
       { value: 'doenca', label: 'Com recidiva / metástases', n: doenca.length }, { value: 'fora', label: 'Óbitos e perdidos', n: fora.length }]} />
-    <div class="toolbar"><${Search} value=${busca} onInput=${setBusca} /><span class="grow"></span><span class="count">${rows.length} ${rows.length === 1 ? 'doente' : 'doentes'}</span></div>
+    <div class="toolbar"><${Search} value=${busca} onInput=${setBusca} /><span class="grow"></span><span class="count">${rows.length} ${rows.length === 1 ? 'doente' : 'doentes'}</span><${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarFollowup('Follow-up - ' + ({ ativos: 'em follow-up', atraso: 'consulta em atraso', doenca: 'com doenca', fora: 'obitos e perdidos' })[tab], rows)} /></div>
     ${tab === 'ativos' && html`<p class="callout small"><${Icon} name="route" /><span>Os doentes entram aqui quando o grupo pós-operatório decide <strong>Follow-up</strong> ou <strong>Oncologia (adjuvância)</strong>. Doentes operados antes de usarem a app: «Acrescentar doente». «Consulta em atraso» = a próxima consulta já passou ou, sem próxima marcada, a última foi há mais de ${config().followup.alertaMeses} meses (ajustável em Definições).</span></p>`}
     ${rows.length === 0 ? html`<${Empty} icon="check" title="Sem doentes nesta lista" />` : html`<ul class="rows">${rows.map((f) => html`<${Row} f=${f} key=${f.id} />`)}</ul>`}
   </div>`;

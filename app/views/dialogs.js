@@ -3,6 +3,8 @@ import { get, insert, update, remove, list, config, choices } from '../store.js'
 import { Modal, Btn, Field, Input, TextArea, DateInput, Select, Check, Seg, toast, confirmDialog, openDialog, Icon, Chip } from '../ui/kit.js';
 import { today, fmt, addDays, ageFromBirth } from '../dates.js';
 import * as D from '../domain.js';
+import { DxPicker, CirurgiaPicker, dxInicial, cirInicial } from './padroes.js';
+import { DX_ONCOLOGICOS, grupoDoSegmento } from '../clinico.js';
 
 const set = (state, setState) => (k) => (v) => setState({ ...state, [k]: v });
 
@@ -11,6 +13,8 @@ export function RgoForm({ close, id, preset }) {
   const cur = id ? get('rgo', id) : null;
   const [f, setF] = useState(cur ? JSON.parse(JSON.stringify(cur)) : D.novoRgo({ dataGrupo: D.nextRgo(), ...(preset || {}) }));
   const s = set(f, setF);
+  const [dx, setDx] = useState(() => dxInicial(f));
+  const onDx = (nv, texto) => { setDx(nv); setF({ ...f, diagnostico: texto, dxTipo: nv.dxTipo, dxLocal: nv.dxLocal }); };
   const ex = f.exames || {};
   const setEx = (k, v) => {
     const exames = { ...ex, [k]: v };
@@ -47,7 +51,8 @@ export function RgoForm({ close, id, preset }) {
       <${Field} label="Nome" hint="Podes colar do SClínico: o que estiver entre parênteses é removido."><${Input} value=${f.nome} onInput=${s('nome')} /><//>
       <${Field} label="Tipo de discussão"><${Select} value=${f.tipo} onChange=${s('tipo')} options=${choices('tipoRgo')} /><//>
       <${Field} label="Data do grupo"><${DateInput} value=${f.dataGrupo} onChange=${s('dataGrupo')} /><//>
-      <${Field} label="Diagnóstico" wide><${Input} value=${f.diagnostico} onInput=${s('diagnostico')} /><//>
+      <${DxPicker} value=${dx} onChange=${onDx} spanTipo="" />
+      ${f.diagnostico && dx.dxTipo !== 'Outro' && f.diagnostico !== D.textoDx(dx) && html`<p class="field field-wide muted small">Texto registado: ${f.diagnostico}</p>`}
       <${Field} label="Consulta"><${Seg} value=${f.presencial} onChange=${s('presencial')} options=${choices('presencial')} /><//>
       <${Field} label="Estado"><${Select} value=${f.status} onChange=${s('status')} options=${['Espera', D.ESTADO_RGO_ESTUDO, 'Realizado', 'Cancelado']} /><//>
       <div class="field field-wide"><span class="field-label">Exames pedidos</span>
@@ -65,6 +70,14 @@ export function ListaForm({ close, id, preset }) {
   const cur = id ? get('lista', id) : null;
   const [f, setF] = useState(cur ? JSON.parse(JSON.stringify(cur)) : D.novaEntradaLista(preset));
   const s = set(f, setF);
+  const [dx, setDx] = useState(() => dxInicial(f));
+  const [cx, setCx] = useState(() => cirInicial(f));
+  const onDx = (nv, texto) => {
+    setDx(nv);
+    const grupo = grupoDoSegmento(nv.dxLocal);
+    setF({ ...f, diagnostico: texto, dxTipo: nv.dxTipo, dxLocal: nv.dxLocal, ...(DX_ONCOLOGICOS.includes(nv.dxTipo) ? { oncologico: true } : {}), ...(grupo ? { tipoPatologia: grupo } : {}) });
+  };
+  const onCir = (nv, texto) => { setCx(nv); setF({ ...f, cirurgia: texto, cirTipo: nv.cirTipo, abordagem: nv.abordagem, convertida: false }); };
   const save = () => {
     if (!f.processo.trim() || !f.nome.trim()) return toast('Preenche o processo e o nome.', 'warn');
     const rec = { ...f, processo: f.processo.trim(), nome: D.cleanNome(f.nome), idade: f.idade || (f.dataNasc ? String(ageFromBirth(f.dataNasc)) : '') };
@@ -100,8 +113,8 @@ export function ListaForm({ close, id, preset }) {
       <${Field} label="Idade"><${Input} value=${f.idade} onInput=${s('idade')} inputmode="numeric" /><//>
       <${Field} label="Tipo de patologia"><${Select} value=${f.tipoPatologia} onChange=${s('tipoPatologia')} options=${choices('tipoPatologia')} placeholder="—" /><//>
       <${Field} label="Oncológico"><${Seg} small value=${f.oncologico ? 'Sim' : 'Não'} onChange=${(v) => setF({ ...f, oncologico: v === 'Sim' })} options=${['Sim', 'Não']} /><//>
-      <${Field} label="Diagnóstico" className="span-2"><${Input} value=${f.diagnostico} onInput=${s('diagnostico')} /><//>
-      <${Field} label="Cirurgia proposta" className="span-2"><${Input} value=${f.cirurgia} onInput=${s('cirurgia')} /><//>
+      <${DxPicker} value=${dx} onChange=${onDx} />
+      <${CirurgiaPicker} value=${cx} onChange=${onCir} label="Cirurgia proposta" />
       <${Field} label="Tipo de admissão"><${Select} value=${f.tipoAdmissao} onChange=${s('tipoAdmissao')} options=${choices('tipoAdmissao')} /><//>
       <${Field} label="Prioridade"><${Select} value=${f.prioridade} onChange=${s('prioridade')} options=${choices('prioridade')} /><//>
       <${Field} label="Estado"><${Select} value=${f.status} onChange=${s('status')} options=${['Espera', 'Marcado', 'Adiado', 'Neoadjuvância', 'Cancelado']} /><//>
@@ -149,6 +162,8 @@ export function pickRgoDate(opts) {
 export function DecisionDialog({ close, id }) {
   const r = get('rgo', id);
   const [f, setF] = useState({ decisao: r.decisao || '', intuito: r.intuito || '', notas: r.notas || '', tarefa: '', tipoNeoadj: '', examesPedidos: [] });
+  const [cx, setCx] = useState({ cirTipo: '', abordagem: '', convertida: false, cirLivre: '' });
+  const [cirTexto, setCirTexto] = useState('');
   const s = set(f, setF);
   const acao = f.decisao ? D.acaoDaDecisao(f.decisao, f.intuito) : '';
   const toggleExame = (t) => setF({ ...f, examesPedidos: f.examesPedidos.includes(t) ? f.examesPedidos.filter((x) => x !== t) : [...f.examesPedidos, t] });
@@ -157,7 +172,7 @@ export function DecisionDialog({ close, id }) {
     if (!f.decisao) return toast('Escolhe a decisão.', 'warn');
     const pedidos = [...f.examesPedidos, ...(outroExame.trim() ? [outroExame.trim()] : [])];
     if (acao === 'estudo' && !pedidos.length) return toast('Escolhe os exames a pedir.', 'warn');
-    const res = D.aplicarDecisao(r, { ...f, examesPedidos: pedidos });
+    const res = D.aplicarDecisao(r, { ...f, examesPedidos: pedidos, cirurgiaProposta: cirTexto ? { cirurgia: cirTexto, cirTipo: cx.cirTipo, abordagem: cx.abordagem } : null });
     close(true);
     if (res.aviso) toast(res.aviso, 'warn');
     if (res.acao === 'lista') {
@@ -186,6 +201,7 @@ export function DecisionDialog({ close, id }) {
       ${acao === 'estudo' && html`<div class="field field-wide"><span class="field-label">Exames a pedir</span>
         <div class="exam-pick">${choices('tipoExame').map((t) => html`<${Check} checked=${f.examesPedidos.includes(t)} onChange=${() => toggleExame(t)} label=${t} />`)}</div>
         <input class="input" placeholder="Outro exame (opcional)" value=${outroExame} onInput=${(e) => setOutroExame(e.target.value)} /></div>`}
+      ${acao === 'lista' && html`<div class="form-grid form-grid-4 field-wide"><${CirurgiaPicker} value=${cx} onChange=${(nv, t) => { setCx(nv); setCirTexto(t); }} label="Cirurgia proposta (opcional)" /></div>`}
       ${acao === 'neoadj' && html`<${Field} label="Tipo de neoadjuvância"><${Select} value=${f.tipoNeoadj} onChange=${s('tipoNeoadj')} options=${choices('tipoNeoadj')} placeholder="—" /><//>`}
       <${Field} label="Notas" wide><${TextArea} value=${f.notas} onInput=${s('notas')} rows=${2} /><//>
       <${Field} label="Tarefa para a equipa (opcional)" wide hint="Ex.: pedir revisão de lâminas. Aparece em «Para fazer» no Início."><${Input} value=${f.tarefa} onInput=${s('tarefa')} /><//>

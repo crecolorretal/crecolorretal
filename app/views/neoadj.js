@@ -5,6 +5,7 @@ import { fmt, today, diffDays } from '../dates.js';
 import * as D from '../domain.js';
 import { RT_TIPO, RT_DOSE, QT_ESQUEMA } from '../clinico.js';
 import { pickRgoDate } from './dialogs.js';
+import { ExcelBtn, exportarNeoadj } from '../listas-excel.js';
 
 function Timeline({ n }) {
   const tl = D.neoadjTimeline(n);
@@ -119,6 +120,7 @@ export function NeoadjView() {
       <${Search} value=${busca} onInput=${setBusca} />
       <${Check} checked=${todos} onChange=${setTodos} label="Mostrar também os que já estão em reestadiamento ou no grupo" />
       <span class="grow"></span><span class="count">${rows.length}</span>
+      <${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarNeoadj('Neoadjuvancia', rows)} />
     </div>
     <p class="callout small"><${Icon} name="clock" /><span>Datas calculadas a partir do fim do tratamento: consulta na semana ${w.consultaSemanas}, reestadiamento na semana ${w.reestadiamentoSemanas}, pré-operatório na semana ${w.preopSemanas}, cirurgia entre as semanas ${w.cirurgiaMinSemanas} e ${w.cirurgiaMaxSemanas}. Em TNT, cirurgia a partir da semana ${w.tntSemanas}. No fim do tratamento, «Reestadiamento» passa o doente para os exames de reestadiamento; quando estiverem feitos, volta sozinho ao grupo.</span></p>
     ${rows.length === 0 ? html`<${Empty} icon="drop" title="Sem doentes em neoadjuvância">Entram aqui quando a decisão do grupo é neoadjuvância.<//>` : html`<ul class="rows">${rows.map((n) => html`<${Row} n=${n} key=${n.id} />`)}</ul>`}

@@ -5,7 +5,8 @@ import { useDB, PageHead, Btn, Search, Seg, Select, Field, Input, TextArea, Date
 import { today, fmt, ageFromBirth, diffDays } from '../dates.js';
 import * as D from '../domain.js';
 import * as A from '../analise.js';
-import { SEGMENTOS, cidDoSegmento, CT_OPC, CN_OPC, CM_OPC, MRF, SIM_NAO, pcsTexto, clavienGrave } from '../clinico.js';
+import { SEGMENTOS, cidDoSegmento, CT_OPC, CN_OPC, CM_OPC, MRF, SIM_NAO, pcsTexto, clavienGrave, abordagemDe } from '../clinico.js';
+import { ExcelBtn, exportarDoentes } from '../listas-excel.js';
 
 export const LOCS = ['Cólon', 'Recto', 'Canal anal', 'Outra'];
 
@@ -49,7 +50,7 @@ export function eventosDoente(processo) {
   }
   for (const e of list('lista', (x) => x.processo === processo)) add(e.dataLIC, 'Inscrição na lista de espera (LIC)', e.cirurgia);
   for (const o of list('operados', (x) => x.processo === processo)) {
-    add(o.dataCir, 'Cirurgia', [o.cirurgia, o.abordagem, pcsTexto(o.pcs)].filter(Boolean).join(' · '), 'ok');
+    add(o.dataCir, 'Cirurgia', [o.cirurgia, abordagemDe(o).convertida ? 'convertida para aberta' : '', pcsTexto(o.pcs)].filter(Boolean).join(' · '), 'ok');
     if (o.clavien) add(o.dataAlta || o.dataCir, 'Pós-operatório', D.complicacoesResumo(o), clavienGrave(o.clavien) ? 'risk' : '');
     for (const r of o.reops || []) add(r.data, 'Reintervenção', [r.motivo, r.cirurgia, pcsTexto(r.pcs)].filter(Boolean).join(' · '), 'risk');
     if (D.temHistologia(o)) add(o.hData || o.dataCir, 'Histologia', D.histologiaResumo(o));
@@ -139,6 +140,7 @@ export function DoentesView() {
       <${Search} value=${busca} onInput=${setBusca} placeholder="Procurar por nome, processo ou localização" />
       <${Check} checked=${incompletas} onChange=${setIncompletas} label="Só fichas incompletas" />
       <span class="grow"></span><span class="count">${rows.length} ${rows.length === 1 ? 'doente' : 'doentes'}</span>
+      <${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarDoentes('Doentes', rows, etapaDe)} />
     </div>
     ${rows.length === 0 ? html`<${Empty} icon="people" title=${busca || incompletas ? 'Nenhum doente com este filtro' : 'Ainda sem doentes'}>Os doentes aparecem aqui quando entram em qualquer módulo (Consulta, grupo, lista de espera…).<//>` : html`
     <div class="table-wrap panel"><table class="table table-doentes">

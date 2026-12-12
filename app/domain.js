@@ -2,7 +2,7 @@
 import { list, get, insert, update, remove, config } from './store.js';
 import { today, addDays, diffDays, nextWeekday, weekdayOfWeekAfter, fmt, ageFromBirth } from './dates.js';
 import { EXAMES_PADRAO, EXAMES_REEST } from './defaults.js';
-import { estadioTNM, COMPLICACOES, CLAVIEN_LABEL, pcsTexto } from './clinico.js';
+import { estadioTNM, COMPLICACOES, CLAVIEN_LABEL, pcsTexto, compDiagnostico, abordagemTexto, abordagemDe, lerDiagnostico, lerCirurgia } from './clinico.js';
 
 export const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -110,7 +110,7 @@ export function acaoDaDecisao(decisao, intuito) {
 }
 
 // Aplica a decisão do grupo. Devolve o que a interface deve perguntar a seguir.
-export function aplicarDecisao(rgo, { decisao, intuito, notas, tarefa, tipoNeoadj, examesPedidos = [] }) {
+export function aplicarDecisao(rgo, { decisao, intuito, notas, tarefa, tipoNeoadj, examesPedidos = [], cirurgiaProposta = null }) {
   const acao = acaoDaDecisao(decisao, intuito);
   const est = estudoDoRgo(rgo);
   const lic = licDe(est);
@@ -129,10 +129,13 @@ export function aplicarDecisao(rgo, { decisao, intuito, notas, tarefa, tipoNeoad
     if (existente) {
       result.listaId = existente.id;
       result.aviso = 'O doente já estava na lista de espera.';
+      if (cirurgiaProposta?.cirurgia && !existente.cirurgia) update('lista', existente.id, { cirurgia: cirurgiaProposta.cirurgia, cirTipo: cirurgiaProposta.cirTipo, abordagem: cirurgiaProposta.abordagem });
     } else {
       const e = insert('lista', {
         lista: 'Principal', processo: rgo.processo, nome: rgo.nome, dataNasc: doenteDe(rgo.processo)?.dataNasc || '',
-        diagnostico: rgo.diagnostico, cirurgia: '', tipoAdmissao: 'Convencional', oncologico: true, prioridade: 'Prioritário',
+        diagnostico: rgo.diagnostico, dxTipo: dxDe(rgo).dxTipo || est?.dxTipo || '', dxLocal: dxDe(rgo).dxLocal || est?.dxLocal || doenteDe(rgo.processo)?.segmento || '',
+        cirurgia: cirurgiaProposta?.cirurgia || '', cirTipo: cirurgiaProposta?.cirTipo || '', abordagem: cirurgiaProposta?.abordagem || '',
+        tipoAdmissao: 'Convencional', oncologico: true, prioridade: 'Prioritário',
         dataLIC: lic.data || rgo.dataGrupo, numLIC: lic.num, estadoLIC: lic.data ? 'Ativa' : 'Sem LIC', dataPreOp: '', preopAnalises: '', preopEcg: '', preopRx: '', preOpMarcado: false, estomaterapia: false, estomaMarcado: false,
         status: 'Espera', salaId: '', ordem: '', processoAdmin: false, agendado: false, alerta: est?.alerta || '', notas: notas || '',
         sec: { anestesia: '', analises: '', ecg: '', contacto: '', notas: '' }, rgoId: rgo.id, consentimento: consentimentoDe(est), idade: idadeDe(rgo.processo, est?.idade),
@@ -189,11 +192,13 @@ export function marcarBloco(listaId, salaId) {
   if (!e || !sala) return;
   const anterior = salaOf(e);
   if (anterior) update('salas', anterior.id, { completo: false });
+  const salaAntiga = anterior && anterior.id !== salaId ? anterior.id : null;
   const equipa = config().equipa;
   if (e.agendado) tarefaSec(`${equipa} – ${e.processo}, ${e.nome}: reagendado para ${fmt(sala.data, 'wd')}`, e.processo);
   else if (diffDays(today(), sala.data) < 8) tarefaSec(`${equipa} – ${e.processo}, ${e.nome}: adicionado ao bloco de ${fmt(sala.data, 'wd')}`, e.processo);
-  const ordem = String(doentesDaSala(salaId).filter((x) => x.id !== listaId).length + 1);
+  const ordem = e.salaId === salaId && e.ordem ? e.ordem : String(doentesDaSala(salaId).filter((x) => x.id !== listaId).length + 1);
   update('lista', listaId, { salaId, status: 'Marcado', agendado: false, ordem });
+  if (salaAntiga) renumerarSala(salaAntiga);
 }
 
 export function desmarcarBloco(listaId) {
@@ -203,6 +208,7 @@ export function desmarcarBloco(listaId) {
   if (sala) update('salas', sala.id, { completo: false });
   if (e.agendado && sala) tarefaSec(`${config().equipa} – ${e.processo}, ${e.nome}: desmarcado do bloco de ${fmt(sala.data, 'wd')}`, e.processo);
   update('lista', listaId, { salaId: '', ordem: '', status: 'Adiado', agendado: false });
+  if (sala) renumerarSala(sala.id);
 }
 
 // ── Pós-operatório ──────────────────────────────────────────────────────────
@@ -210,10 +216,11 @@ export function registarOperado(listaId, histologia) {
   const e = get('lista', listaId);
   const s = salaOf(e);
   if (!e) return null;
-  garantirDoente(e.processo, e.nome, { dataNasc: e.dataNasc, localizacao: ['Cólon', 'Recto', 'Canal anal'].includes(e.tipoPatologia) ? e.tipoPatologia : '' });
+  garantirDoente(e.processo, e.nome, { dataNasc: e.dataNasc, localizacao: ['Cólon', 'Recto', 'Canal anal'].includes(e.tipoPatologia) ? e.tipoPatologia : '', segmento: e.dxLocal || '' });
   const teveNeo = list('neoadj', (n) => n.processo === e.processo).length > 0;
   const rec = insert('operados', {
     processo: e.processo, nome: e.nome, idade: e.idade, tipoPatologia: e.tipoPatologia, diagnostico: e.diagnostico, cirurgia: e.cirurgia,
+    dxTipo: dxDe(e).dxTipo, dxLocal: dxDe(e).dxLocal, cirTipo: cirDe(e).cirTipo, abordagem: cirDe(e).abordagem, convertida: false,
     tipoAdmissao: e.tipoAdmissao, oncologico: !!e.oncologico, dataLIC: e.dataLIC, notas: e.notas, ordem: e.ordem,
     salaId: e.salaId, dataCir: s?.data || today(), tipoSala: s?.tipoSala || '', local: s?.local || '', producao: s?.producao || '',
     listaOrigem: e.lista, histologiaPendente: !!histologia, histologiaPronta: false, rgoId: e.rgoId || '',
@@ -243,7 +250,7 @@ export function histologiaParaRgo(operadoId, presencial, dataGrupo) {
   const o = get('operados', operadoId);
   if (!o) return;
   const h = histologiaResumo(o);
-  const relatorio = `<p><strong>Cirurgia</strong> (${fmt(o.dataCir, 'dmY')}): ${esc(o.cirurgia || '—')}${o.abordagem ? ', ' + esc(o.abordagem.toLowerCase()) : ''}</p>`
+  const relatorio = `<p><strong>Cirurgia</strong> (${fmt(o.dataCir, 'dmY')}): ${esc(o.cirurgia || '—')}${abordagemTexto(o) && !/laparosc|robótic|abert/i.test(o.cirurgia || '') ? ', ' + esc(abordagemTexto(o).toLowerCase()) : ''}</p>`
     + `<p><strong>Pós-operatório:</strong> ${esc(complicacoesResumo(o) || 'sem dados')}</p>`
     + (h ? `<p><strong>Histologia:</strong> ${esc(h)}</p>` : '');
   insert('rgo', novoRgo({ processo: o.processo, nome: o.nome, diagnostico: [o.diagnostico, tnmTexto(o)].filter(Boolean).join(' — '), tipo: 'Pós-operatório', notas: o.notas || '', dataGrupo, presencial, relatorio, operadoId }));
@@ -268,7 +275,7 @@ export function novoRgo(p) {
 
 export function novaEntradaLista(p = {}) {
   return {
-    lista: 'Principal', processo: '', nome: '', idade: '', dataNasc: '', tipoPatologia: '', diagnostico: '', cirurgia: '',
+    lista: 'Principal', processo: '', nome: '', idade: '', dataNasc: '', tipoPatologia: '', diagnostico: '', dxTipo: '', dxLocal: '', cirurgia: '', cirTipo: '', abordagem: '',
     tipoAdmissao: 'Convencional', oncologico: false, prioridade: 'Normal', dataLIC: today(), numLIC: '', estadoLIC: 'Ativa',
     dataPreOp: '', preopAnalises: '', preopEcg: '', preopRx: '', preOpMarcado: false, estomaterapia: false, estomaMarcado: false, status: 'Espera', salaId: '', ordem: '',
     processoAdmin: false, agendado: false, alerta: '', notas: '', sec: { anestesia: '', analises: '', ecg: '', contacto: '', notas: '' }, rgoId: '', consentimento: '',
@@ -406,6 +413,7 @@ export function estudoParaRgo(estudoId, { dataGrupo, presencial }) {
   } else {
     r = insert('rgo', novoRgo({
       processo: e.processo, nome: e.nome, diagnostico: reest ? `${e.suspeita || neo?.diagnostico || ''}${yc ? ' — reestadiamento ' + yc : ''}` : e.suspeita,
+      dxTipo: e.dxTipo || '', dxLocal: e.dxLocal || doenteDe(e.processo)?.segmento || '',
       tipo: reest ? 'Pós-neoadjuvância' : '1.ª discussão', dataGrupo, presencial: presencial || 'Não presencial',
       pedidoExames: ex.length > 0, exames, datasPedido, datasExame, notas: notasRgo, relatorio: extraRel + resumoExamesHtml(estudoId, { consulta: !reest }), estudoId,
       ...(neo ? { neoadjId: neo.id } : {})
@@ -599,8 +607,11 @@ export function iniciarReestadiamento(neoId) {
   const atual = n.reestId ? get('estudo', n.reestId) : null;
   if (atual && atual.estado === 'Em estudo') return atual;
   const loc = doenteDe(n.processo)?.localizacao || 'Recto';
-  const e = insert('estudo', novoEstudo({ fase: 'reestadiamento', neoadjId: neoId, processo: n.processo, nome: n.nome, tipoPatologia: loc, suspeita: n.diagnostico, origem: 'Neoadjuvância', ycT: '', ycN: '', ycM: '', resposta: '', mrf: '', mrTrg: '' }));
-  (EXAMES_REEST[loc] || EXAMES_REEST['']).forEach((tipo, i) => insert('exames', { estudoId: e.id, tipo, estado: 'por pedir', ordem: i + 1, dataPedido: '', dataMarcada: '', dataRealizado: '', resultado: '' }));
+  // Na primeira vez o id é fixo, para que dois dispositivos que o criem ao mesmo tempo não dupliquem o doente.
+  const idFixo = n.reestId ? '' : 'reest-' + neoId;
+  if (idFixo && get('estudo', idFixo)?.estado === 'Em estudo') { update('neoadj', neoId, { reestId: idFixo }); return get('estudo', idFixo); }
+  const e = insert('estudo', novoEstudo({ ...(idFixo ? { id: idFixo } : {}), fase: 'reestadiamento', neoadjId: neoId, processo: n.processo, nome: n.nome, tipoPatologia: loc, suspeita: n.diagnostico, origem: 'Neoadjuvância', ycT: '', ycN: '', ycM: '', resposta: '', mrf: '', mrTrg: '' }));
+  (EXAMES_REEST[loc] || EXAMES_REEST['']).forEach((tipo, i) => insert('exames', { ...(idFixo ? { id: `${idFixo}-${i + 1}` } : {}), estudoId: e.id, tipo, estado: 'por pedir', ordem: i + 1, dataPedido: '', dataMarcada: '', dataRealizado: '', resultado: '' }));
   update('neoadj', neoId, { reestId: e.id });
   return e;
 }
@@ -705,4 +716,74 @@ export const followupAtivos = () => list('followup', (f) => f.ativo && !f.dataOb
 export function registarObito(processo, nome, data, causa, operadoId) {
   const fu = garantirFollowup(processo, nome, { operadoId });
   update('followup', fu.id, { dataObito: data, causaObito: causa, status: 'Falecido', ativo: false });
+}
+
+// Texto do diagnóstico a partir dos campos padronizados.
+export const textoDx = (dx) => compDiagnostico(dx?.dxTipo, dx?.dxLocal, dx?.dxLivre);
+
+// Mudar a ordem dos doentes numa sala (1.º tempo, 2.º tempo…).
+export function renumerarSala(salaId, ordemIds) {
+  const arr = ordemIds ? ordemIds.map((id) => get('lista', id)).filter(Boolean) : doentesDaSala(salaId);
+  arr.forEach((x, k) => { if (String(x.ordem) !== String(k + 1)) update('lista', x.id, { ordem: String(k + 1) }); });
+}
+
+export function moverNaSala(listaId, delta) {
+  const e = get('lista', listaId);
+  if (!e?.salaId) return false;
+  const ids = doentesDaSala(e.salaId).map((x) => x.id);
+  const i = ids.indexOf(listaId), j = i + delta;
+  if (i < 0 || j < 0 || j >= ids.length) return false;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  renumerarSala(e.salaId, ids);
+  return true;
+}
+
+export const tempoTxt = (n) => (n ? `${n}.º tempo` : '');
+
+// Diagnóstico e cirurgia padronizados de um registo (lê o texto antigo quando faltam os campos).
+export function dxDe(rec, campo = 'diagnostico') {
+  if (!rec) return { dxTipo: '', dxLocal: '' };
+  if (rec.dxTipo) return { dxTipo: rec.dxTipo, dxLocal: rec.dxLocal || '' };
+  return lerDiagnostico(rec[campo], config().choices.dxTipo || []);
+}
+export function cirDe(rec) {
+  if (!rec) return { cirTipo: '', abordagem: '', convertida: false };
+  const ab = abordagemDe(rec);
+  const lido = rec.cirTipo ? { cirTipo: rec.cirTipo } : lerCirurgia(rec.cirurgia, config().choices.cirurgiaTipo || []);
+  return { cirTipo: lido.cirTipo || '', abordagem: ab.base || lido.abordagem || '', convertida: ab.convertida || !!lido.convertida };
+}
+
+// ── Passagens automáticas ───────────────────────────────────────────────────
+// Corre ao abrir a app e de minuto a minuto. Só faz o que o percurso manda e nunca repete:
+//  · Consulta ou reestadiamento com todos os exames feitos → reunião de grupo;
+//  · neoadjuvância cujo tratamento já acabou → reestadiamento.
+export function automatizar() {
+  const feito = [];
+  for (const e of list('estudo', (x) => x.estado === 'Em estudo')) {
+    if (progressoEstudo(e).pronto && verificarEstudo(e.id)) feito.push(`${e.nome}: reunião de grupo`);
+  }
+  const t = today();
+  for (const n of list('neoadj', (x) => !x.dataGrupo && !x.reestId)) {
+    const fim = n.dataFim || datasNeoadj(n).dataFim;
+    if (fim && fim <= t && iniciarReestadiamento(n.id)) feito.push(`${n.nome}: reestadiamento`);
+  }
+  return feito;
+}
+
+// Histologia registada num doente oncológico → grupo pós-operatório (se ainda não estiver lá).
+export function histologiaParaGrupoAuto(operadoId) {
+  const o = get('operados', operadoId);
+  if (!o || !o.oncologico || !o.histologiaPendente || !temHistologia(o)) return null;
+  if (list('rgo', (r) => r.operadoId === operadoId && r.status !== 'Cancelado').length) return null;
+  const d = dataGrupoAutomatica();
+  histologiaParaRgo(operadoId, 'Não presencial', d);
+  return d || 'pormarcar';
+}
+
+// Pronto para marcar bloco: com LIC e consentimento.
+export function prontoParaBloco(e) {
+  const faltam = [];
+  if (!e.dataLIC || e.estadoLIC === 'Sem LIC') faltam.push('LIC');
+  if (!e.consentimento) faltam.push('consentimento');
+  return { pronto: !faltam.length, faltam };
 }

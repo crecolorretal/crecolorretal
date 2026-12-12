@@ -799,3 +799,29 @@ a.chip { text-decoration: none; }
   .route-line::before { left: 83px; right: auto; }
   .route-line .stop-n { font-size: 26px; }
 }
+
+/* ── Bloco: ordem dos doentes e pré-op ───────────────────────────────────── */
+.op-list li { grid-template-columns: 54px minmax(0, 1fr) auto; }
+.ordem-ctl { display: grid; justify-items: center; align-content: start; gap: 2px; }
+.ord-btn { width: 32px; height: 26px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--tejo-deep); cursor: pointer; padding: 0; }
+.ord-btn:hover:not(:disabled) { background: var(--tejo-wash); border-color: var(--tejo-line); }
+.ord-btn:disabled { opacity: .3; cursor: default; }
+.ord-btn:focus-visible { outline: 2px solid var(--tejo); outline-offset: 1px; }
+.ord-n { display: grid; justify-items: center; line-height: 1.05; padding: 2px 0; }
+.ord-n strong { font-size: 17px; color: var(--tejo-deep); font-variant-numeric: tabular-nums; }
+.ord-n small { font-size: 10.5px; color: var(--ink-3); }
+.op-preop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 4px; }
+.op-preop-lbl { font-size: 12.5px; font-weight: 700; padding: 2px 9px; border-radius: 11px; }
+.op-preop-lbl.ok { color: var(--ok); background: var(--ok-wash); }
+.op-preop-lbl.warn { color: var(--warn); background: var(--warn-wash); }
+.op-preop .preop-checks { margin: 0; }
+@media (max-width: 720px) {
+  .op-list li { grid-template-columns: 48px 1fr; }
+}
+.field.checks-inline { flex-direction: row; align-items: center; justify-content: flex-start; }
+.toolbar-end { justify-content: flex-end; }
+.head-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.table-abord th, .table-abord td { white-space: nowrap; font-size: 13.5px; }
+.table-abord tbody th { background: none; color: var(--ink); font-weight: 600; text-align: left; }
+.table-abord thead th { line-height: 1.2; vertical-align: bottom; }
+.table-abord .ic { display: block; font-size: 11.5px; color: var(--ink-3); }

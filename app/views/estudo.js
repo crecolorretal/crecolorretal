@@ -6,8 +6,11 @@ import * as D from '../domain.js';
 import { ESTADOS_EXAME } from '../defaults.js';
 import { pickRgoDate } from './dialogs.js';
 import { CamposFicha } from './doentes.js';
+import { DxPicker, dxInicial } from './padroes.js';
+import { compDiagnostico } from '../clinico.js';
 import { RESPOSTA, MRF, MRTRG } from '../clinico.js';
 import { ageFromBirth } from '../dates.js';
+import { ExcelBtn, exportarEstudos } from '../listas-excel.js';
 
 const LABEL = Object.fromEntries(ESTADOS_EXAME.map((x) => [x.value, x.label]));
 const CICLO = ['por pedir', 'pedido', 'marcado', 'realizado'];
@@ -107,6 +110,8 @@ function EstudoForm({ close, id, preset = '' }) {
   const reest = f.fase === 'reestadiamento';
   const fichaDe = (proc, loc) => { const d = D.doenteDe(proc); return D.novaFicha({ ...(d || {}), localizacao: loc || d?.localizacao || '' }); };
   const [p, setP] = useState(() => fichaDe(cur?.processo, cur?.tipoPatologia || preset));
+  const [dx, setDx] = useState(() => dxInicial(f, 'suspeita'));
+  const [dxTocado, setDxTocado] = useState(false);
   const setProcesso = (v) => {
     const d = D.doenteDe(v.trim());
     setF({ ...f, processo: v, ...(d && !f.nome ? { nome: d.nome } : {}) });
@@ -137,7 +142,8 @@ function EstudoForm({ close, id, preset = '' }) {
   const save = () => {
     if (!f.processo.trim() || !f.nome.trim()) return toast('Preenche o processo e o nome.', 'warn');
     const idade = p.dataNasc ? String(ageFromBirth(p.dataNasc)) : p.idadeManual || f.idade || '';
-    const rec = { ...f, processo: f.processo.trim(), nome: D.cleanNome(f.nome), idade };
+    const dxCampos = dxTocado ? { dxTipo: dx.dxTipo, dxLocal: p.segmento || '', suspeita: compDiagnostico(dx.dxTipo, p.segmento, dx.dxLivre) || f.suspeita } : {};
+    const rec = { ...f, ...dxCampos, processo: f.processo.trim(), nome: D.cleanNome(f.nome), idade };
     const { id: _i, createdAt: _c, updatedAt: _u, createdBy: _cb, updatedBy: _ub, _t: _tt, ...ficha } = p;
     const loc = ['Cólon', 'Recto', 'Canal anal'].includes(f.tipoPatologia) ? f.tipoPatologia : (f.tipoPatologia === 'Outra' ? 'Outra' : p.localizacao);
     const primeira = !reest && f.dataConsulta && (!D.doenteDe(rec.processo)?.dataPrimeiraConsulta || f.dataConsulta < D.doenteDe(rec.processo).dataPrimeiraConsulta) ? { dataPrimeiraConsulta: f.dataConsulta } : {};
@@ -175,14 +181,15 @@ function EstudoForm({ close, id, preset = '' }) {
       ${!reest && html`<${Field} label="Motivo de vinda à consulta" className="span-2" hint="Escolhe da lista ou escreve."><${Input} value=${f.motivo} onInput=${s('motivo')} list="motivos-consulta" placeholder="Ex.: rectorragias" /><//>
       <datalist id="motivos-consulta">${choices('motivoConsulta').map((m) => html`<option value=${m} />`)}</datalist>
       <${Field} label="Origem"><${Select} value=${f.origem} onChange=${s('origem')} options=${choices('origemEstudo')} placeholder="—" /><//>`}
-      <${Field} label="Diagnóstico / suspeita" className=${reest ? 'span-4' : 'span-1'}><${Input} value=${f.suspeita} onInput=${s('suspeita')} /><//>
+      ${reest ? html`<${Field} label="Diagnóstico" className="span-4"><${Input} value=${f.suspeita} onInput=${s('suspeita')} /><//>`
+        : html`<${DxPicker} value=${dx} onChange=${(nv) => { setDx(nv); setDxTocado(true); }} semLocal localExterno=${p.segmento} label="Diagnóstico / suspeita" spanTipo="span-1" />`}
       <${Field} label="Localização" className="span-2"><${Seg} small value=${f.tipoPatologia} onChange=${setLocal} options=${['Cólon', 'Recto', 'Canal anal', 'Outra']} /><//>
       <${Field} label="Médico responsável" className="span-2"><${Select} value=${f.medicoId} onChange=${s('medicoId')} options=${medicos.map((p) => ({ value: p.id, label: p.nome }))} placeholder="—" /><//>
       <${Field} label="Alerta" className="span-2" hint="Ex.: anticoagulado, alergias. Passa para a lista de espera."><${Input} value=${f.alerta} onInput=${s('alerta')} /><//>
       <${Field} label="Notas" className="span-2"><${Input} value=${f.notas} onInput=${s('notas')} /><//>
     </div>
     <h3 class="form-sec">Doente e diagnóstico</h3>
-    <${CamposFicha} p=${{ ...p, localizacao: ['Cólon', 'Recto', 'Canal anal'].includes(f.tipoPatologia) ? f.tipoPatologia : '' }} set=${(np) => setP({ ...np, localizacao: p.localizacao })} compacto />
+    <${CamposFicha} p=${{ ...p, localizacao: ['Cólon', 'Recto', 'Canal anal'].includes(f.tipoPatologia) ? f.tipoPatologia : '' }} set=${(np) => { if (np.segmento !== p.segmento && dx.dxTipo && dx.dxTipo !== 'Outro') setDxTocado(true); setP({ ...np, localizacao: p.localizacao }); }} compacto />
     ${reest && html`<h3 class="form-sec">Reestadiamento</h3>
     <div class="form-grid form-grid-4">
       <${Field} label="ycTNM"><span class="tnm-row"><${Select} value=${f.ycT} onChange=${s('ycT')} options=${['ycT0', 'ycT1', 'ycT2', 'ycT3', 'ycT4a', 'ycT4b']} placeholder="ycT" /><${Select} value=${f.ycN} onChange=${s('ycN')} options=${['ycN0', 'ycN1', 'ycN2']} placeholder="ycN" /><${Select} value=${f.ycM} onChange=${s('ycM')} options=${['ycM0', 'ycM1']} placeholder="ycM" /></span><//>
@@ -277,6 +284,7 @@ function Ativos({ q, grupo }) {
       <${Seg} value=${filtro} onChange=${(v) => setQuery({ f: v })} options=${[{ value: 'todos', label: 'Todos' }, { value: 'porpedir', label: 'Com exames por pedir' }, { value: 'atrasados', label: 'Atrasados' }]} />
       <${Search} value=${busca} onInput=${setBusca} />
       <span class="count">${rows.length} ${rows.length === 1 ? 'doente' : 'doentes'}</span>
+      <${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarEstudos('Consulta - ' + ({ recto: 'Recto e canal anal', colon: 'Cólon', outro: 'Outras localizações' }[grupo] || grupo), rows)} />
     </div>
     <p class="callout small"><${Icon} name="route" /><span>Carrega num exame para avançar o estado: <strong>por pedir → pedido → marcado → feito</strong>. O lápis abre as datas e o resultado. Quando tudo estiver feito, o doente passa sozinho para a reunião de grupo.</span></p>
     ${rows.length === 0 ? html`<${Empty} icon="search" title=${filtro === 'todos' ? 'Sem doentes nesta lista' : 'Nenhum doente com este filtro'} action=${html`<${Btn} kind="primary" icon="plus" onClick=${() => openDialog(EstudoForm, { preset: grupo === 'recto' ? 'Recto' : grupo === 'colon' ? 'Cólon' : '' })}>Novo doente<//>`}>Doentes vistos em consulta que ainda precisam de exames de estadiamento antes do grupo.<//>` : html`<ul class="rows">${rows.map((e) => html`<${EstudoRow} e=${e} key=${e.id} />`)}</ul>`}`;
@@ -287,7 +295,7 @@ function Historico({ fase = 'inicial' }) {
   const rows = list('estudo', (e) => e.estado !== 'Em estudo' && (fase === 'reestadiamento') === (e.fase === 'reestadiamento') && D.matches(busca, e.processo, e.nome, e.suspeita)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 200);
   const tone = { 'No grupo': 'info', 'Concluído': 'ok', 'Cancelado': 'neutral' };
   return html`
-    <div class="toolbar"><${Search} value=${busca} onInput=${setBusca} /></div>
+    <div class="toolbar"><${Search} value=${busca} onInput=${setBusca} /><span class="grow"></span><${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarEstudos(fase === 'reestadiamento' ? 'Reestadiamento - ja no grupo' : 'Consulta - ja no grupo', rows)} /></div>
     ${rows.length === 0 ? html`<${Empty} icon="search" title="Ainda nenhum doente passou ao grupo" />` : html`<div class="table-wrap"><table class="table">
       <thead><tr><th>Doente</th><th>Diagnóstico</th><th>Motivo</th><th>1.ª consulta</th><th>Exames</th><th>Estado</th><th></th></tr></thead>
       <tbody>${rows.map((e) => {
@@ -346,7 +354,7 @@ export function ReestadiamentoView() {
     <${PageHead} title="Reestadiamento" sub="Exames após a neoadjuvância. Completo → nova reunião de grupo (pós-neoadjuvância)." />
     <${Tabs} value=${tab} onChange=${(v) => go('reestadiamento', { tab: v })} tabs=${[{ value: 'ativos', label: 'Em reestadiamento', n: rows.length }, { value: 'historico', label: 'Já passaram ao grupo' }]} />
     ${tab === 'historico' ? html`<${Historico} fase="reestadiamento" />` : html`
-      <div class="toolbar"><${Search} value=${busca} onInput=${setBusca} /><span class="grow"></span><span class="count">${rows.length} ${rows.length === 1 ? 'doente' : 'doentes'}</span></div>
+      <div class="toolbar"><${Search} value=${busca} onInput=${setBusca} /><span class="grow"></span><span class="count">${rows.length} ${rows.length === 1 ? 'doente' : 'doentes'}</span><${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarEstudos('Reestadiamento', rows)} /></div>
       <p class="callout small"><${Icon} name="route" /><span>Os doentes entram aqui a partir da <a href="#/neoadjuvancia">Neoadjuvância</a> («Reestadiamento»), com RM pélvica, TC TAP, retoscopia e CEA propostos. Regista o ycTNM e a resposta no lápis. Quando os exames estiverem feitos, o doente volta sozinho ao grupo.</span></p>
       ${rows.length === 0 ? html`<${Empty} icon="search" title="Sem doentes em reestadiamento">No fim da neoadjuvância, carrega em «Reestadiamento» no doente.<//>` : html`<ul class="rows">${rows.map((e) => html`<${EstudoRow} e=${e} key=${e.id} />`)}</ul>`}`}
   </div>`;

@@ -450,6 +450,10 @@ export function sendEmail(opts) {
   return openDialog(EmailDialog, opts);
 }
 
+export function lerLocal(key, initial) {
+  try { const s = sessionStorage.getItem('ui-' + key); return s !== null ? JSON.parse(s) : initial; } catch { return initial; }
+}
+
 export function useLocal(key, initial) {
   const [v, setV] = useState(() => {
     try { const s = sessionStorage.getItem('ui-' + key); return s !== null ? JSON.parse(s) : initial; } catch { return initial; }

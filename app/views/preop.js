@@ -4,6 +4,7 @@ import { useDB, useRoute, setQuery, PageHead, Btn, Pt, Chip, Seg, InlineText, Ch
 import { today, fmt, diffDays } from '../dates.js';
 import * as D from '../domain.js';
 import { ListaForm } from './dialogs.js';
+import { ExcelBtn, exportarBloco } from '../listas-excel.js';
 
 export function InfoDomicilioDialog({ close, id }) {
   const e = get('lista', id);
@@ -73,6 +74,7 @@ export function PreOpView() {
     <${PageHead} title="Pré-operatório" sub=${`Doentes com bloco marcado nas próximas ${semanas} semanas`}>
       <${Btn} kind="ghost" icon="print" onClick=${imprimir} disabled=${!rows.length}>Imprimir<//>
       <${Btn} kind="ghost" icon="mail" onClick=${email} disabled=${!todos.length || prontos === todos.length}>Enviar pendentes ao secretariado<//>
+      <${ExcelBtn} disabled=${!rows.length} onClick=${() => exportarBloco('Pre-operatorio', rows)} />
     <//>
     <div class="stats-row">
       <button type="button" class=${'stat' + (filtro === 'todos' ? ' on' : '')} onClick=${() => setQuery({ f: '' })}><strong>${todos.length}</strong><span>com bloco nas próximas ${semanas} semanas</span></button>

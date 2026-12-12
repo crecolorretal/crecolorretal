@@ -3,6 +3,7 @@ import { list, get, insert, update, remove, choices } from '../store.js';
 import { useDB, PageHead, Btn, Pt, Chip, Check, Empty, Modal, Field, Input, TextArea, DateInput, Select, Seg, openDialog, toast, confirmDialog, PtLinks, InlineText, printHtml, printHeader, htmlTable, Search } from '../ui/kit.js';
 import { today, fmt, diffDays } from '../dates.js';
 import * as D from '../domain.js';
+import { ExcelBtn, exportarInternamento } from '../listas-excel.js';
 
 function InternForm({ close, id }) {
   const cur = id ? get('internamento', id) : null;
@@ -50,7 +51,7 @@ export function InternamentoView() {
       <${Btn} kind="ghost" icon="print" onClick=${imprimir} disabled=${!rows.length}>Imprimir lista<//>
       <${Btn} kind="primary" icon="plus" onClick=${() => openDialog(InternForm)}>Novo internamento<//>
     <//>
-    <div class="toolbar"><${Search} value=${busca} onInput=${setBusca} /><${Check} checked=${altas} onChange=${setAltas} label="Ver altas" /></div>
+    <div class="toolbar"><${Search} value=${busca} onInput=${setBusca} /><${Check} checked=${altas} onChange=${setAltas} label="Ver altas" /><span class="grow"></span><${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarInternamento(altas ? 'Internamento - altas' : 'Internamento', rows)} /></div>
     ${rows.length === 0 ? html`<${Empty} icon="bed" title=${altas ? 'Sem altas registadas' : 'Sem doentes internados'} />` : html`<ul class="beds">${rows.map((i) => {
       const dia = diffDays(i.dataInt, today());
       return html`<li class="bed" key=${i.id}>

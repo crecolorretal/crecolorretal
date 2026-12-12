@@ -5,6 +5,8 @@ import { today, fmt, addDays, diffDays } from '../dates.js';
 import * as D from '../domain.js';
 import { TIPO_SALA_LABEL } from '../defaults.js';
 import { ListaForm, pickSala } from './dialogs.js';
+import { PreopChecks } from './preop.js';
+import { ExcelBtn, exportarBloco, exportarOperados } from '../listas-excel.js';
 
 // ── Sala (nova / editar) ────────────────────────────────────────────────────
 function SalaForm({ close, id, data }) {
@@ -115,21 +117,29 @@ function SalaDetail({ sala, marcar }) {
         <${Btn} kind="quiet" small icon="edit" title="Editar sala" onClick=${() => openDialog(SalaForm, { id: sala.id })} />
         <${Btn} kind="quiet" small icon="print" title="Imprimir plano" onClick=${() => printPlano(sala)} />
         <${Btn} kind="quiet" small icon="mail" title="Enviar plano ao secretariado" onClick=${() => emailPlano(sala)} />
+        <${ExcelBtn} small disabled=${!doentes.length} onClick=${() => exportarBloco('Bloco ' + sala.data, doentes)} />
       </div>
     </header>
     <${InlineText} value=${sala.notas} placeholder="Notas da sala (ex.: material, UCI, anestesista)" multiline onCommit=${(v) => update('salas', sala.id, { notas: v })} />
     ${pend && html`<div class="marcar-bar"><span>A marcar <strong>${pend.processo} ${pend.nome}</strong></span><${Btn} kind="primary" small icon="check" onClick=${marcarAqui}>Marcar nesta sala<//></div>`}
     ${passada && doentes.length > 0 && html`<p class="callout small"><${Icon} name="check" />Esta sala já passou. Regista o resultado em <a class="link" href="#/posop">Pós-operatório</a>.</p>`}
     ${doentes.length === 0 ? html`<p class="muted pad">Sem doentes marcados.</p>` : html`<ol class="op-list">
-      ${doentes.map((e) => html`<li key=${e.id}>
-        <input class="ordem" aria-label="Ordem" value=${e.ordem} onChange=${(ev) => update('lista', e.id, { ordem: ev.target.value })} />
+      ${doentes.map((e, i) => html`<li key=${e.id}>
+        <div class="ordem-ctl" role="group" aria-label=${'Ordem de ' + e.nome}>
+          <button type="button" class="ord-btn" title="Passar para cima (mais cedo)" disabled=${i === 0} onClick=${() => D.moverNaSala(e.id, -1)}><${Icon} name="up" size=${16} /></button>
+          <span class="ord-n" title=${D.tempoTxt(i + 1)}><strong>${i + 1}.º</strong><small>tempo</small></span>
+          <button type="button" class="ord-btn" title="Passar para baixo (mais tarde)" disabled=${i === doentes.length - 1} onClick=${() => D.moverNaSala(e.id, 1)}><${Icon} name="down" size=${16} /></button>
+        </div>
         <div class="op-main">
-          <${Pt} processo=${e.processo} nome=${e.nome} sub=${e.idade ? e.idade + ' anos' : ''} />
-          <p class="row-dx">${e.diagnostico}<span class="muted"> — ${e.cirurgia}</span></p>
+          <${Pt} processo=${e.processo} nome=${e.nome} sub=${D.subDoente(e.processo, e.idade)} />
+          <p class="row-dx">${e.diagnostico}<span class="muted"> — ${e.cirurgia || 'cirurgia por definir'}</span>${D.cirDe(e).abordagem && !/robótic|laparosc|abert/i.test(e.cirurgia || '') ? html` <${Chip}>${D.cirDe(e).abordagem.toLowerCase()}<//>` : ''}</p>
           ${e.alerta && html`<p class="row-alert"><${Icon} name="alert" size=${15} />${e.alerta}</p>`}
+          <div class="op-preop">
+            <span class=${'op-preop-lbl ' + (D.preopEstado(e).pronto ? 'ok' : 'warn')}>${D.preopEstado(e).pronto ? 'Pré-op completo' : `Pré-op ${D.preopEstado(e).feitos}/${D.preopEstado(e).total}`}</span>
+            <${PreopChecks} e=${e} compact />
+          </div>
           <div class="row-meta">
             <${Select} value=${e.tipoAdmissao} options=${choices('tipoAdmissao')} onChange=${(v) => update('lista', e.id, { tipoAdmissao: v })} />
-            ${(() => { const st = D.preopEstado(e); return st.pronto ? html`<${Chip} tone="ok">pré-op completo<//>` : html`<a class="chip chip-warn" href="#/preop" title=${'Falta: ' + st.faltam.map((i) => i.label).join(', ')}>pré-op ${st.feitos}/${st.total}</a>`; })()}
             <${Check} checked=${e.processoAdmin} onChange=${(v) => update('lista', e.id, { processoAdmin: v })} label="Processo pronto" />
             ${e.agendado ? html`<${Dot} tone="ok">agendado pelo secretariado<//>` : html`<${Dot} tone="warn">por agendar<//>`}
           </div>
@@ -161,6 +171,7 @@ function Programacao({ q }) {
       <${Select} value=${local} onChange=${setLocal} options=${choices('local')} placeholder="Todos os locais" />
       <${Select} value=${prod} onChange=${setProd} options=${choices('producao')} placeholder="Normal e adicional" />
       <span class="grow"></span>
+      <${ExcelBtn} small disabled=${!salas.length} label="Excel (todas as salas)" onClick=${() => exportarBloco('Programacao do bloco', salas.filter((s) => s.data >= t).flatMap((s) => D.doentesDaSala(s.id)))} />
       <${Btn} kind="primary" small icon="plus" onClick=${() => openDialog(SalaForm, {})}>Nova sala<//>
     </div>
     ${salas.length === 0 ? html`<${Empty} icon="scalpel" title="Sem salas marcadas" action=${html`<${Btn} kind="primary" icon="plus" onClick=${() => openDialog(SalaForm, {})}>Marcar sala<//>`}>Cria as salas atribuídas à equipa para depois marcar doentes.<//>` : html`
@@ -234,7 +245,7 @@ function Historico() {
   return html`<div class="split split-cal">
     <section class="panel"><${MonthCalendar} month=${month} onMonth=${setMonth} selected=${dia} onSelect=${(d) => { setDia(d); setBusca(''); }} marks=${marks} /></section>
     <section class="panel">
-      <header class="panel-head"><h2>${busca ? 'Pesquisa' : 'Operados a ' + fmt(dia, 'long')}</h2><${Search} value=${busca} onInput=${setBusca} placeholder="Procurar em todos os operados" /></header>
+      <header class="panel-head"><h2>${busca ? 'Pesquisa' : 'Operados a ' + fmt(dia, 'long')}</h2><div class="head-tools"><${Search} value=${busca} onInput=${setBusca} placeholder="Procurar em todos os operados" /><${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarOperados(busca ? 'Operados - pesquisa' : 'Operados ' + dia, rows, { histologia: true })} /></div></header>
       ${rows.length === 0 ? html`<p class="muted pad">Sem cirurgias registadas.</p>` : html`<ul class="rows compact">${rows.map((o) => html`<li class="row" key=${o.id}>
         <div class="row-main"><${Pt} processo=${o.processo} nome=${o.nome} sub=${busca ? fmt(o.dataCir, 'dmy') : ''} /><p class="row-dx">${o.diagnostico}<span class="muted"> — ${o.cirurgia}</span></p>
           <div class="row-meta"><span class="muted">${[o.local, TIPO_SALA_LABEL[o.tipoSala] || o.tipoSala, o.producao].filter(Boolean).join(' · ')}</span>${o.histologiaPendente && html`<${Chip} tone="info">histologia pendente<//>`}</div></div>

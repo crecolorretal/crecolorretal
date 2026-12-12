@@ -4,8 +4,9 @@ import { useDB, useRoute, setQuery, go, PageHead, Tabs, Btn, Search, Seg, Pt, Ch
 import { today, fmt, addDays } from '../dates.js';
 import * as D from '../domain.js';
 import { RgoForm, DecisionDialog, pickRgoDate } from './dialogs.js';
+import { ExcelBtn, exportarRgo } from '../listas-excel.js';
 
-const statusTone = { Espera: 'warn', Realizado: 'ok', Cancelado: 'neutral' };
+const statusTone = { Espera: 'warn', Realizado: 'ok', Cancelado: 'neutral', [D.ESTADO_RGO_ESTUDO]: 'info' };
 
 function ExamChips({ r }) {
   const ex = D.examesTexto(r);
@@ -30,6 +31,7 @@ function PorMarcar({ q }) {
       <${Seg} value=${filtro} onChange=${(v) => setQuery({ f: v })} options=${[{ value: 'marcar', label: 'Sem data' }, { value: 'espera', label: 'À espera' }, { value: 'todos', label: 'Todos' }]} />
       <${Search} value=${busca} onInput=${setBusca} />
       <span class="count">${rows.length} ${rows.length === 1 ? 'doente' : 'doentes'}</span>
+      <${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarRgo('Grupo - por marcar', rows)} />
     </div>
     ${rows.length === 0 ? html`<${Empty} icon="group" title=${filtro === 'marcar' ? 'Todos os doentes têm data de grupo' : 'Sem doentes'} action=${html`<${Btn} kind="primary" icon="plus" onClick=${() => openDialog(RgoForm)}>Novo doente<//>`}>Os doentes acrescentados aparecem aqui até terem data de reunião.<//>` : html`
     <ul class="rows">
@@ -91,6 +93,7 @@ function Reuniao({ q }) {
       <span class="grow"></span>
       <span class="count">${rows.length} doentes · ${presenciais} presenciais · ${decididos} decididos</span>
       ${!semDecisao && rows.length > 0 && html`<${Btn} kind="ghost" small icon="print" onClick=${imprimir}>Imprimir<//><${Btn} kind="ghost" small icon="mail" onClick=${email}>Enviar ao secretariado<//>`}
+      <${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarRgo(semDecisao ? 'Grupo - sem decisao' : 'Grupo ' + data, rows)} />
     </div>
     ${rows.length === 0 ? html`<${Empty} icon="group" title=${semDecisao ? 'Todas as decisões estão registadas' : `Sem doentes para ${fmt(data, 'long')}`}>${semDecisao ? '' : 'Marca doentes em «Por marcar».'}<//>` : html`
     <ul class="rows">
@@ -127,8 +130,9 @@ function Historico() {
   return html`
     <div class="toolbar">
       <${Search} value=${busca} onInput=${setBusca} />
-      <${Select} value=${estado} onChange=${setEstado} options=${['Espera', 'Realizado', 'Cancelado']} placeholder="Todos os estados" />
+      <${Select} value=${estado} onChange=${setEstado} options=${['Espera', D.ESTADO_RGO_ESTUDO, 'Realizado', 'Cancelado']} placeholder="Todos os estados" />
       <span class="count">${rows.length} registos${rows.length > 200 ? ' (a mostrar 200)' : ''}</span>
+      <${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarRgo('Grupo - historico', rows)} />
     </div>
     <div class="table-wrap"><table class="table">
       <thead><tr><th>Doente</th><th>Diagnóstico</th><th>Tipo</th><th>Grupo</th><th>Estado</th><th>Decisão</th><th></th></tr></thead>

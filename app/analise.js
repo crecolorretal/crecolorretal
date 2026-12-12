@@ -3,7 +3,7 @@
 import { list, get } from './store.js';
 import { today, diffDays } from './dates.js';
 import * as D from './domain.js';
-import { grupoEstadio, clavienGrave, COMPLICACOES, temComplicacao } from './clinico.js';
+import { grupoEstadio, clavienGrave, COMPLICACOES, temComplicacao, MINIMAMENTE_INVASIVA } from './clinico.js';
 
 const NAO_ESTADIAMENTO = /consentimento|\bLIC\b|inscri/i;
 const minData = (...ds) => ds.filter(Boolean).sort()[0] || '';
@@ -185,7 +185,7 @@ const pct = (a, b) => ({ n: a, de: b, taxa: b ? a / b : null });
 export function morbilidade(ops) {
   const comClavien = ops.filter((o) => o.clavien);
   const comAnast = ops.filter((o) => o.anastomose && o.anastomose !== 'Sem anastomose');
-  const tentLap = ops.filter((o) => ['Laparoscópica', 'Laparoscópica convertida', 'Robótica'].includes(o.abordagem));
+  const tentLap = ops.filter((o) => MINIMAMENTE_INVASIVA.includes(D.cirDe(o).abordagem));
   const internamento = ops.filter((o) => o.dataAlta && o.dataAlta >= o.dataCir).map((o) => diffDays(o.dataCir, o.dataAlta));
   return {
     n: ops.length,
@@ -194,12 +194,13 @@ export function morbilidade(ops) {
     graves: pct(comClavien.filter((o) => clavienGrave(o.clavien)).length, comClavien.length),
     porTipo: COMPLICACOES.map((c) => ({ ...c, ...pct(ops.filter((o) => o[c.key]).length, c.key === 'compDeiscencia' ? comAnast.length : ops.length) })),
     reintervencoes: ops.reduce((a, o) => a + (o.reops || []).length, 0),
-    conversao: pct(tentLap.filter((o) => o.abordagem === 'Laparoscópica convertida').length, tentLap.length),
+    conversao: pct(tentLap.filter((o) => D.cirDe(o).convertida).length, tentLap.length),
     duracao: resumo(ops.map((o) => Number(o.duracao)).filter((x) => x > 0)),
     internamento: resumo(internamento),
     clavien: contar(comClavien, (o) => o.clavien),
     asa: contar(ops.filter((o) => o.asa), (o) => 'ASA ' + o.asa),
-    abordagem: contar(ops.filter((o) => o.abordagem), (o) => o.abordagem),
+    abordagem: contar(ops.filter((o) => D.cirDe(o).abordagem), (o) => D.cirDe(o).abordagem),
+    cirurgias: contar(ops.filter((o) => D.cirDe(o).cirTipo), (o) => D.cirDe(o).cirTipo),
     estoma: contar(ops.filter((o) => o.estoma), (o) => o.estoma)
   };
 }
@@ -226,4 +227,21 @@ export function contar(arr, fn) {
   const m = new Map();
   for (const x of arr) { const k = fn(x) || '—'; m.set(k, (m.get(k) || 0) + 1); }
   return [...m.entries()].map(([label, value]) => ({ label, value }));
+}
+
+// Comparação por abordagem (robótica, laparoscópica, aberta, transanal/perineal).
+export function porAbordagem(ops) {
+  const grupos = new Map();
+  for (const o of ops) {
+    const a = D.cirDe(o).abordagem || 'Sem abordagem registada';
+    if (!grupos.has(a)) grupos.set(a, []);
+    grupos.get(a).push(o);
+  }
+  const ordem = ['Robótica', 'Laparoscópica', 'Aberta', 'Transanal / perineal', 'Sem abordagem registada'];
+  return [...grupos.entries()].sort((a, b) => (ordem.indexOf(a[0]) + 1 || 99) - (ordem.indexOf(b[0]) + 1 || 99)).map(([abordagem, arr]) => {
+    const m = morbilidade(arr);
+    const mort = mortalidadePosOp(arr);
+    return { abordagem, n: arr.length, conversao: pct(arr.filter((o) => D.cirDe(o).convertida).length, arr.length), complicacoes: m.complicacoes, graves: m.graves,
+      deiscencia: m.porTipo.find((c) => c.key === 'compDeiscencia'), reintervencao: m.porTipo.find((c) => c.key === 'compReintervencao'), duracao: m.duracao, internamento: m.internamento, mort30: pct(mort[30].m, mort[30].n) };
+  });
 }

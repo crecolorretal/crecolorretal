@@ -6,6 +6,7 @@ import * as D from '../domain.js';
 import { TaskList } from './home.js';
 import { printPlano, emailPlano } from './bloco.js';
 import { PreopChecks } from './preop.js';
+import { ExcelBtn, exportarBloco, exportarRgo } from '../listas-excel.js';
 
 function marcarAgendado(e, v) {
   update('lista', e.id, { agendado: v });
@@ -30,19 +31,24 @@ function Agenda({ q }) {
   const cv = config().vale;
   const valeAAgendar = D.ativosNaLista().filter((e) => { const v = D.valeInfo(e); return e.status === 'Marcado' && !e.agendado && v.dias > cv.alertaNormal && v.dias < cv.dias; });
   const aAgendar = list('lista', (e) => !e.agendado && e.salaId && (() => { const s = D.salaOf(e); return s && s.data > t && s.data <= lim; })());
+  const filtrar = (s) => {
+    let doentes = D.doentesDaSala(s.id).filter((e) => D.matches(busca, e.processo, e.nome, e.diagnostico));
+    if (so === 'semana') doentes = s.data <= lim ? doentes.filter((e) => !e.agendado) : [];
+    if (so === 'pendentes') doentes = doentes.filter((e) => !e.agendado);
+    if (so === 'vale') doentes = doentes.filter((e) => valeAAgendar.includes(e));
+    return doentes;
+  };
+  const agendaRows = () => salas.flatMap(filtrar);
   return html`
     <div class="stats-row">
       <button type="button" class=${'stat' + (so === 'semana' ? ' on' : '')} onClick=${() => setQuery({ so: so === 'semana' ? '' : 'semana' })}><strong>${aAgendar.length}</strong><span>por agendar nas próximas 2 semanas</span></button>
       <button type="button" class=${'stat' + (so === 'vale' ? ' on' : '')} onClick=${() => setQuery({ so: so === 'vale' ? '' : 'vale' })}><strong>${valeAAgendar.length}</strong><span>com risco de vale, marcados e por agendar</span></button>
       <button type="button" class=${'stat' + (so === 'pendentes' ? ' on' : '')} onClick=${() => setQuery({ so: so === 'pendentes' ? '' : 'pendentes' })}><strong>${list('lista', (e) => e.salaId && !e.agendado && D.salaOf(e)?.data > t).length}</strong><span>por agendar no total</span></button>
     </div>
-    <div class="toolbar"><${Search} value=${busca} onInput=${setBusca} /></div>
+    <div class="toolbar"><${Search} value=${busca} onInput=${setBusca} /><span class="grow"></span><${ExcelBtn} small onClick=${() => exportarBloco('Agenda do bloco', agendaRows())} /></div>
     ${salas.length === 0 && html`<${Empty} icon="desk" title="Sem salas de bloco futuras" />`}
     ${salas.map((s) => {
-      let doentes = D.doentesDaSala(s.id).filter((e) => D.matches(busca, e.processo, e.nome, e.diagnostico));
-      if (so === 'semana') doentes = s.data <= lim ? doentes.filter((e) => !e.agendado) : [];
-      if (so === 'pendentes') doentes = doentes.filter((e) => !e.agendado);
-      if (so === 'vale') doentes = doentes.filter((e) => valeAAgendar.includes(e));
+      const doentes = filtrar(s);
       if (!doentes.length && (so !== 'todos' || busca)) return null;
       return html`<section class="panel sec-sala" key=${s.id}>
         <header class="panel-head">
@@ -83,6 +89,7 @@ function Grupo({ q }) {
       <span class="grow"></span>
       <span class="count">${rows.filter((r) => r.consultaMarcada).length} de ${rows.length} marcados</span>
       <${Btn} kind="ghost" small icon="mail" onClick=${email} disabled=${!rows.length}>Email<//>
+      <${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarRgo('Consultas de grupo ' + data, rows)} />
     </div>
     ${rows.length === 0 ? html`<${Empty} icon="group" title=${'Sem doentes para ' + fmt(data, 'long')} />` : html`<ul class="rows">${rows.map((r) => html`<li class=${'row' + (!r.consultaMarcada ? ' row-todo' : '')} key=${r.id}>
       <div class="row-main"><${Pt} processo=${r.processo} nome=${r.nome} /><p class="row-dx">${r.diagnostico}</p>

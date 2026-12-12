@@ -4,15 +4,17 @@ import { useDB, useRoute, setQuery, go, PageHead, Btn, Search, Seg, Pt, Chip, In
 import { today, fmt } from '../dates.js';
 import * as D from '../domain.js';
 import { ListaForm, pickSala, estadoLicChip } from './dialogs.js';
+import { ExcelBtn, exportarLista } from '../listas-excel.js';
 
 export function filtrarLista(q, busca) {
   const t = today();
   return list('lista', (e) => {
     if (q.lista && q.lista !== 'todas' && e.lista !== q.lista) return false;
     const est = q.estado || 'pormarcar';
-    if (est === 'pormarcar' && (e.salaId || e.status === 'Cancelado' || e.status === 'Neoadjuvância')) return false;
+    if ((est === 'pormarcar' || est === 'prontos') && (e.salaId || e.status === 'Cancelado' || e.status === 'Neoadjuvância')) return false;
+    if (est === 'prontos' && !D.prontoParaBloco(e).pronto) return false;
     if (est === 'ativos' && e.status === 'Cancelado') return false;
-    if (!['pormarcar', 'ativos'].includes(est) && e.status !== est) return false;
+    if (!['pormarcar', 'ativos', 'prontos'].includes(est) && e.status !== est) return false;
     if (q.prioridade && e.prioridade !== q.prioridade) return false;
     if (q.patologia && e.tipoPatologia !== q.patologia) return false;
     if (q.onc === '1' && !e.oncologico) return false;
@@ -37,6 +39,8 @@ function ListaRow({ e }) {
         ${estadoLicChip(e)}
         ${e.estomaterapia && html`<${Chip}>estomaterapia<//>`}
         ${e.consentimento ? html`<${Chip} tone="ok" title=${'Assinado a ' + fmt(e.consentimento, 'dmY')}>CI assinado<//>` : e.salaId && html`<${Chip} tone="warn">sem CI<//>`}
+        ${!e.salaId && e.status !== 'Neoadjuvância' && e.status !== 'Cancelado' && (D.prontoParaBloco(e).pronto ? html`<${Chip} tone="ok">pronto para marcar bloco<//>` : html`<${Chip} tone="warn" title="Para marcar bloco é preciso LIC e consentimento">falta ${D.prontoParaBloco(e).faltam.join(' e ')}<//>`)}
+        ${D.cirDe(e).abordagem && !/robótic|laparosc|abert/i.test(e.cirurgia || '') && html`<${Chip}>${D.cirDe(e).abordagem.toLowerCase()}<//>`}
       </div>
       <p class="row-dx">${e.diagnostico}${e.cirurgia && html`<span class="muted"> — ${e.cirurgia}</span>`}</p>
       ${e.alerta && html`<p class="row-alert"><${Icon} name="alert" size=${15} />${e.alerta}</p>`}
@@ -61,6 +65,7 @@ export function ListaView() {
   const [filtros, setFiltros] = useState(!!(q.prioridade || q.patologia || q.onc));
   const rows = filtrarLista(q, busca);
   const nRisco = D.ativosNaLista().filter((e) => !e.salaId && D.valeInfo(e).risco).length;
+  const nProntos = filtrarLista({ ...q, estado: 'prontos' }, '').length;
   const imprimir = () => {
     const body = printHeader('Lista de espera', `${rows.length} doentes · ${fmt(today(), 'longY')}`) + htmlTable(['Processo', 'Nome', 'Diagnóstico', 'Cirurgia', 'Prioridade', 'LIC', 'Bloco', 'Notas'], rows.map((e) => [e.processo, e.nome, e.diagnostico, e.cirurgia, e.prioridade, fmt(e.dataLIC, 'dmy'), fmt(D.salaOf(e)?.data, 'dm'), e.notas]));
     printHtml(body, { title: 'Lista de espera' });
@@ -70,10 +75,11 @@ export function ListaView() {
     <${PageHead} title="Lista de espera" sub="Ordenada pela data de inscrição (LIC)">
       <${Btn} kind="ghost" icon="print" onClick=${imprimir}>Imprimir<//>
       <${Btn} kind="ghost" icon="mail" onClick=${email}>Email<//>
+      <${ExcelBtn} disabled=${!rows.length} onClick=${() => exportarLista('Lista de espera', rows)} />
       <${Btn} kind="primary" icon="plus" onClick=${() => openDialog(ListaForm)}>Inscrever doente<//>
     <//>
     <div class="toolbar">
-      <${Seg} value=${q.estado || 'pormarcar'} onChange=${(v) => setQuery({ estado: v })} options=${[{ value: 'pormarcar', label: 'Sem bloco' }, { value: 'Marcado', label: 'Marcados' }, { value: 'Adiado', label: 'Adiados' }, { value: 'ativos', label: 'Todos' }]} />
+      <${Seg} value=${q.estado || 'pormarcar'} onChange=${(v) => setQuery({ estado: v })} options=${[{ value: 'pormarcar', label: 'Sem bloco' }, { value: 'prontos', label: `Prontos para marcar (${nProntos})` }, { value: 'Marcado', label: 'Marcados' }, { value: 'Adiado', label: 'Adiados' }, { value: 'ativos', label: 'Todos' }]} />
       <${Search} value=${busca} onInput=${setBusca} />
       <${Btn} kind=${filtros ? 'primary-quiet' : 'ghost'} small icon="filter" onClick=${() => setFiltros(!filtros)}>Filtros<//>
       <${Check} checked=${q.risco === '1'} onChange=${(v) => setQuery({ risco: v ? '1' : '' })} label=${`Risco de vale (${nRisco})`} />

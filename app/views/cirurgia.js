@@ -7,8 +7,9 @@ import { today, fmt, diffDays } from '../dates.js';
 import * as D from '../domain.js';
 import {
   ASA, ABORDAGEM, ANASTOMOSE, ANAST_TECNICA, ANAST_CONFIG, ESTOMA, CLAVIEN, CLAVIEN_LABEL, COMPLICACOES, PCS_FREQUENTES, pcsValido, pcsDescricao, CAUSA_OBITO,
-  T_OPC, N_OPC, M_OPC, TIPO_HISTO, GRAU, RADICALIDADE, MESOS, TRG, MMR, SIM_NAO, estadioTNM
+  T_OPC, N_OPC, M_OPC, TIPO_HISTO, GRAU, RADICALIDADE, MESOS, TRG, MMR, SIM_NAO, estadioTNM, sugerirPcs
 } from '../clinico.js';
+import { CirurgiaPicker, cirInicial } from './padroes.js';
 
 // ── Códigos ICD-10-PCS: escolher da lista frequente ou escrever qualquer código ──
 let pcsListId = 0;
@@ -58,7 +59,16 @@ function Reops({ reops, onChange }) {
 export function CirurgiaDialog({ close, id }) {
   const o = get('operados', id);
   const fu = D.followupDe(o.processo);
-  const [f, setF] = useState({ asa: '', urgente: false, principal: o.principal ?? !!o.oncologico, pcs: [], abordagem: '', anastomose: '', anastTecnica: '', anastConfig: '', estoma: '', duracao: '', dataAlta: '', compSem: false, compOutras: '', clavien: '', reops: [], ...o });
+  const [cx, setCx] = useState(() => cirInicial(o));
+  const sug = (c, estoma) => sugerirPcs(c.cirTipo, c.abordagem, c.convertida, estoma);
+  const [pcsAuto, setPcsAuto] = useState(() => !(o.pcs || []).length);
+  const [f, setF] = useState(() => {
+    const base = { asa: '', urgente: false, principal: o.principal ?? !!o.oncologico, pcs: [], abordagem: '', anastomose: '', anastTecnica: '', anastConfig: '', estoma: '', duracao: '', dataAlta: '', compSem: false, compOutras: '', clavien: '', reops: [], ...o };
+    const c = cirInicial(o);
+    return { ...base, abordagem: c.abordagem, convertida: c.convertida, cirTipo: c.cirTipo, pcs: (o.pcs || []).length ? o.pcs : sug(c, o.estoma) };
+  });
+  const onCir = (nv, texto) => { setCx(nv); setF({ ...f, cirurgia: texto, cirTipo: nv.cirTipo, abordagem: nv.abordagem, convertida: !!nv.convertida, ...(pcsAuto ? { pcs: sug(nv, f.estoma) } : {}) }); };
+  const setEstoma = (v) => setF({ ...f, estoma: v, ...(pcsAuto ? { pcs: sug(cx, v) } : {}) });
   const [obito, setObito] = useState({ data: fu?.dataObito || '', causa: fu?.causaObito || 'Complicação pós-operatória' });
   const s = (k) => (v) => setF({ ...f, [k]: v });
   const algumaComp = COMPLICACOES.some((c) => f[c.key]) || !!(f.compOutras || '').trim();
@@ -74,7 +84,7 @@ export function CirurgiaDialog({ close, id }) {
     if (f.clavien && f.clavien !== '0' && !algumaComp) return toast('Indica qual foi a complicação (ou escreve-a em «Outras»).', 'warn');
     if (f.clavien === 'V' && !obito.data) return toast('Clavien-Dindo V: indica a data do óbito.', 'warn');
     if (f.dataAlta && f.dataAlta < f.dataCir) return toast('A data da alta é anterior à da cirurgia.', 'warn');
-    const campos = ['dataCir', 'cirurgia', 'asa', 'urgente', 'principal', 'pcs', 'abordagem', 'anastomose', 'anastTecnica', 'anastConfig', 'estoma', 'duracao', 'dataAlta', 'compSem', 'compOutras', 'clavien', 'reops', ...COMPLICACOES.map((c) => c.key)];
+    const campos = ['dataCir', 'cirurgia', 'cirTipo', 'convertida', 'asa', 'urgente', 'principal', 'pcs', 'abordagem', 'anastomose', 'anastTecnica', 'anastConfig', 'estoma', 'duracao', 'dataAlta', 'compSem', 'compOutras', 'clavien', 'reops', ...COMPLICACOES.map((c) => c.key)];
     const patch = {};
     for (const k of campos) if (JSON.stringify(f[k] ?? '') !== JSON.stringify(o[k] ?? '')) patch[k] = f[k];
     if (semAnast) { if (o.anastTecnica) patch.anastTecnica = ''; if (o.anastConfig) patch.anastConfig = ''; }
@@ -91,21 +101,21 @@ export function CirurgiaDialog({ close, id }) {
     <h3 class="form-sec">Cirurgia</h3>
     <div class="form-grid form-grid-4">
       <${Field} label="Data da cirurgia"><${DateInput} value=${f.dataCir} onChange=${s('dataCir')} /><//>
-      <${Field} label="Cirurgia" className="span-3"><${Input} value=${f.cirurgia} onInput=${s('cirurgia')} /><//>
       <${Field} label="ASA" className="span-2"><${Seg} small value=${f.asa} onChange=${s('asa')} options=${ASA} /><//>
+      <span></span>
+      <${CirurgiaPicker} value=${cx} onChange=${onCir} label="Cirurgia realizada" conversao />
       <${Field} label="Duração (minutos)"><${Input} value=${f.duracao} onInput=${s('duracao')} inputmode="numeric" placeholder="ex.: 180" /><//>
       <${Field} label="Data da alta" hint=${internamento !== null ? `${internamento} dias de internamento` : ''}><${DateInput} value=${f.dataAlta} onChange=${s('dataAlta')} /><//>
-      <${Field} label="Abordagem" className="span-2"><${Select} value=${f.abordagem} onChange=${s('abordagem')} options=${ABORDAGEM} placeholder="—" /><//>
       <div class="field span-2 checks-inline"><${Check} checked=${f.urgente} onChange=${s('urgente')} label="Cirurgia urgente" /><${Check} checked=${f.principal} onChange=${s('principal')} label="Cirurgia oncológica principal (conta para a sobrevida)" /></div>
     </div>
     <span class="field-label">Procedimentos (ICD-10-PCS)</span>
-    <${PcsPicker} value=${f.pcs || []} onChange=${s('pcs')} />
-    <p class="muted small">Lista de apoio com os códigos mais frequentes. Confirma sempre com as regras de codificação do hospital.</p>
+    <${PcsPicker} value=${f.pcs || []} onChange=${(v) => { setPcsAuto(false); setF({ ...f, pcs: v }); }} />
+    <p class="muted small">${pcsAuto && (f.pcs || []).length ? 'Códigos sugeridos a partir da cirurgia, da abordagem e do estoma — confirma-os. ' : ''}Confirma sempre com as regras de codificação do hospital.</p>
     <div class="form-grid form-grid-4">
       <${Field} label="Anastomose"><${Select} value=${f.anastomose} onChange=${s('anastomose')} options=${ANASTOMOSE} placeholder="—" /><//>
       <${Field} label="Técnica"><${Seg} small value=${semAnast ? '' : f.anastTecnica} onChange=${s('anastTecnica')} options=${ANAST_TECNICA} /><//>
       <${Field} label="Configuração"><${Select} value=${semAnast ? '' : f.anastConfig} onChange=${s('anastConfig')} options=${ANAST_CONFIG} placeholder="—" disabled=${semAnast} /><//>
-      <${Field} label="Estoma"><${Select} value=${f.estoma} onChange=${s('estoma')} options=${ESTOMA} placeholder="—" /><//>
+      <${Field} label="Estoma"><${Select} value=${f.estoma} onChange=${setEstoma} options=${ESTOMA} placeholder="—" /><//>
     </div>
     <h3 class="form-sec">Complicações</h3>
     <div class="comp-grid">
@@ -140,7 +150,8 @@ export function HistologiaDialog({ close, id }) {
     for (const k of campos) if ((f[k] ?? '') !== (o[k] ?? '')) patch[k] = f[k];
     if (!f.hData && !o.hData) patch.hData = today();
     update('operados', id, patch);
-    toast('Histologia registada.');
+    const auto = D.histologiaParaGrupoAuto(id);
+    toast(auto ? (auto === 'pormarcar' ? 'Histologia registada. O doente passou para a reunião de grupo («Por marcar»).' : `Histologia registada. O doente passou para a reunião de grupo de ${fmt(auto, 'wd')}.`) : 'Histologia registada.');
     close(true);
   };
   return html`<${Modal} title="Histologia" size="xl" onClose=${() => close(false)} footer=${html`

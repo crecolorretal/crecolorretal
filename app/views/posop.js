@@ -3,8 +3,9 @@ import { list, choices } from '../store.js';
 import { useDB, useRoute, go, PageHead, Tabs, Btn, Pt, Chip, Seg, Select, Input, Empty, Icon, toast, PtLinks, Search, Check, useLocal } from '../ui/kit.js';
 import { fmt, today, diffDays, addDays } from '../dates.js';
 import * as D from '../domain.js';
-import { COMPLICACOES, clavienGrave, pcsTexto } from '../clinico.js';
+import { COMPLICACOES, clavienGrave, pcsTexto, abordagemTexto, abordagemDe } from '../clinico.js';
 import { abrirRegisto } from './cirurgia.js';
+import { ExcelBtn, exportarOperados, exportarReops, exportarBloco } from '../listas-excel.js';
 
 function Outcome({ e }) {
   const [res, setRes] = useState('');
@@ -56,7 +57,7 @@ function OperadoRow({ o }) {
       <p class="row-dx">${o.cirurgia || o.diagnostico}<span class="muted"> · ${fmt(o.dataCir, 'dmY')}${o.urgente ? ' · urgente' : ''}</span></p>
       <div class="row-meta">
         ${o.asa && html`<${Chip}>ASA ${o.asa}<//>`}
-        ${o.abordagem && html`<${Chip}>${o.abordagem.toLowerCase()}<//>`}
+        ${abordagemTexto(o) && html`<${Chip} tone=${abordagemDe(o).convertida ? 'warn' : 'neutral'}>${abordagemTexto(o).toLowerCase()}<//>`}
         ${o.anastomose && o.anastomose !== 'Sem anastomose' && html`<${Chip}>anastomose ${o.anastomose.toLowerCase()}${o.anastTecnica ? ' ' + o.anastTecnica.toLowerCase() : ''}<//>`}
         ${o.estoma && o.estoma !== 'Nenhum' && html`<${Chip}>${o.estoma.toLowerCase()}<//>`}
         ${o.duracao && html`<span class="muted small">${o.duracao} min</span>`}
@@ -107,10 +108,17 @@ export function PosOpView() {
     { value: 'complicacoes', label: 'Complicações', n: comComp.length },
     { value: 'reintervencoes', label: 'Reintervenções', n: reops.length }
   ];
+  const regRows = soFalta ? ops.filter((o) => D.registoEmFalta(o).length) : ops;
+  const exportar = () => {
+    if (tab === 'reintervencoes') return exportarReops('Reintervencoes', reops);
+    exportarOperados(tab === 'complicacoes' ? 'Complicacoes' : 'Registo operatorio', tab === 'complicacoes' ? comComp : regRows, { histologia: true });
+  };
   const filtros = html`<div class="toolbar">
     <${Search} value=${busca} onInput=${setBusca} />
     <${Select} value=${periodo} onChange=${setPeriodo} options=${[{ value: '30', label: 'Últimos 30 dias' }, { value: '90', label: 'Últimos 3 meses' }, { value: '365', label: 'Último ano' }, { value: 'todos', label: 'Todos' }]} />
     ${tab === 'registo' && html`<${Check} checked=${soFalta} onChange=${setSoFalta} label="Só com dados em falta" />`}
+    <span class="grow"></span>
+    <${ExcelBtn} small onClick=${exportar} />
   </div>`;
   const lista = (rows, Comp, vazio) => (rows.length === 0 ? html`<${Empty} icon="check" title=${vazio} />` : html`<ul class="rows">${rows.map((x) => html`<${Comp} o=${x} r=${x} key=${x.id} />`)}</ul>`);
   return html`<div>
@@ -118,8 +126,9 @@ export function PosOpView() {
     <${Tabs} value=${tab} onChange=${(v) => go('posop', { tab: v })} tabs=${tabs} />
     ${tab === 'registar' && html`
       <p class="callout small"><${Icon} name="route" /><span><strong>Operado</strong> passa o doente para o registo de operados (e para Histologia, se pedida) e abre o registo operatório: ASA, procedimento, abordagem, anastomose, estoma e complicações. <strong>Adiado</strong> devolve-o à lista de espera e regista o motivo.</span></p>
+      ${pend.length > 0 && html`<div class="toolbar toolbar-end"><${ExcelBtn} small onClick=${() => exportarBloco('Pos-operatorio por registar', pend)} /></div>`}
       ${pend.length === 0 ? html`<${Empty} icon="check" title="Tudo registado">Quando uma sala de bloco passar, os doentes aparecem aqui.<//>` : html`<ul class="rows">${pend.map((e) => html`<${Outcome} e=${e} key=${e.id} />`)}</ul>`}`}
-    ${tab === 'registo' && html`${filtros}${lista(soFalta ? ops.filter((o) => D.registoEmFalta(o).length) : ops, OperadoRow, 'Sem operados neste período')}`}
+    ${tab === 'registo' && html`${filtros}${lista(regRows, OperadoRow, 'Sem operados neste período')}`}
     ${tab === 'complicacoes' && html`${filtros}${lista(comComp, OperadoRow, 'Sem complicações registadas neste período')}`}
     ${tab === 'reintervencoes' && html`${filtros}${lista(reops, ReopRow, 'Sem reintervenções neste período')}`}
   </div>`;

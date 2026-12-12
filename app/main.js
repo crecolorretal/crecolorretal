@@ -1,6 +1,6 @@
 import { html, render, useState, useEffect } from '../vendor/ui.js';
 import { store, boot, list, config } from './store.js';
-import { useDB, useRoute, Icon, go, setPtHandler } from './ui/kit.js';
+import { useDB, useRoute, Icon, go, setPtHandler, toast } from './ui/kit.js';
 import { fmtTime, today } from './dates.js';
 import * as D from './domain.js';
 import { SetupFlow, WhoAmI } from './views/setup.js';
@@ -97,6 +97,17 @@ function Shell() {
   const View = route ? route.view : Home;
   useEffect(() => { window.scrollTo(0, 0); document.querySelector('.main')?.scrollTo?.(0, 0); }, [current]);
   useEffect(() => { document.title = (route ? route.label + ' · ' : '') + config().equipa; }, [current]);
+  useEffect(() => {
+    const correr = () => {
+      try {
+        const f = D.automatizar();
+        if (f.length) toast(f.length === 1 ? `Passagem automática — ${f[0]}.` : `${f.length} passagens automáticas: ${f.slice(0, 3).join('; ')}${f.length > 3 ? '…' : ''}.`);
+      } catch (e) { console.warn('automatizar', e); }
+    };
+    const t0 = setTimeout(correr, 1500);
+    const t = setInterval(correr, 60000);
+    return () => { clearTimeout(t0); clearInterval(t); };
+  }, []);
   return html`<div class=${'shell' + (open ? ' nav-open' : '')}>
     <aside class="side">
       <${Nav} current=${current} onNavigate=${() => setOpen(false)} />

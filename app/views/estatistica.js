@@ -1,6 +1,7 @@
 import { html, useState } from '../../vendor/ui.js';
 import { list, get } from '../store.js';
-import { useDB, PageHead, Tabs, Btn, Select, Seg, Empty, useLocal, download, openDialog, Modal, Check, Icon, toast } from '../ui/kit.js';
+import { useDB, PageHead, Tabs, Btn, Select, Seg, Empty, useLocal, lerLocal, download, openDialog, Modal, Check, Icon, toast } from '../ui/kit.js';
+import { ExcelBtn, folha, descarregar, folhaOperados, C } from '../listas-excel.js';
 import * as A from '../analise.js';
 import { exportarExcel } from '../exportar.js';
 import { today, fmt, diffDays, monthNames } from '../dates.js';
@@ -104,11 +105,19 @@ export function EstatisticaView() {
 
   const anos = [...new Set([t.slice(0, 4), ...list('operados').map((o) => o.dataCir?.slice(0, 4)).filter(Boolean)])].sort().reverse();
   const opsPeriodo = operados;
+  const exportarStats = () => {
+    try {
+      const f = folhasEstatistica({ periodo, inP, operados, porMes, ano, prod, salasVazias, esperaOnc, esperaNonc, adiados, ativos, semBloco, rgo, salaKey });
+      descarregar('Estatisticas ' + (pref || 'todos os anos'), f);
+      toast(`Estatísticas descarregadas: ${f.length} folhas.`);
+    } catch (e) { console.error(e); toast('Não foi possível exportar: ' + e.message, 'risk'); }
+  };
   return html`<div>
     <${PageHead} title="Estatística" sub=${periodo}>
       ${tab !== 'sobrevida' && html`${ano !== 'todos' && html`<${Select} value=${mes} onChange=${setMes} options=${[{ value: 'ano', label: 'Ano inteiro' }, ...monthNames.map((m, i) => ({ value: String(i + 1).padStart(2, '0'), label: m }))]} />`}
       <${Select} value=${ano} onChange=${setAno} options=${[{ value: 'todos', label: 'Todos os anos' }, ...anos]} />`}
-      <${Btn} kind="primary" icon="download" onClick=${() => openDialog(ExportDialog)}>Exportar tudo para Excel<//>
+      <${ExcelBtn} label="Estatísticas em Excel" onClick=${exportarStats} />
+      <${Btn} kind="primary" icon="download" onClick=${() => openDialog(ExportDialog)}>Base de dados em Excel<//>
     <//>
     <${Tabs} value=${tab} onChange=${setTab} tabs=${[{ value: 'producao', label: 'Produção' }, { value: 'adiamentos', label: 'Adiamentos', n: adiados.length }, { value: 'lista', label: 'Lista de espera' }, { value: 'grupo', label: 'Grupo oncológico' },
       { value: 'tempos', label: 'Tempos do percurso' }, { value: 'cirurgia', label: 'Morbimortalidade' }, { value: 'sobrevida', label: 'Sobrevida' }]} />
@@ -169,6 +178,7 @@ export function EstatisticaView() {
 const n1 = (x, d = 1) => (x === null || x === undefined || Number.isNaN(x) ? '—' : Number(x).toFixed(d).replace('.', ','));
 const pctTxt = (x, d = 1) => (x === null || x === undefined ? '—' : n1(x * 100, d) + ' %');
 const fracTxt = (p) => (p && p.de ? `${pctTxt(p.taxa)} (${p.n}/${p.de})` : '—');
+const fracCel = (p) => (p && p.de ? html`${pctTxt(p.taxa)}<small class="ic">${p.n}/${p.de}</small>` : '—');
 
 // ── Exportar para Excel ─────────────────────────────────────────────────────
 export function ExportDialog({ close }) {
@@ -262,6 +272,20 @@ function Morbimortalidade({ ops, periodo }) {
       <section class="panel"><header class="panel-head"><h2>Abordagem</h2></header><${Bars} rows=${m.abordagem.sort((a, b) => b.value - a.value)} /></section>
       <section class="panel"><header class="panel-head"><h2>ASA</h2></header><${Bars} rows=${ord(m.asa, ['ASA I', 'ASA II', 'ASA III', 'ASA IV', 'ASA V'])} /></section>
     </div>
+    <section class="panel"><header class="panel-head"><h2>Por abordagem</h2><span class="muted small">robótica, laparoscópica e aberta lado a lado</span></header>
+      <div class="table-wrap"><table class="table table-abord">
+        <thead><tr><th>Abordagem</th><th class="num">n</th><th class="num">Conversão</th><th class="num">Complicações</th><th class="num">Clavien-Dindo<br />≥ III</th><th class="num">Deiscência</th><th class="num">Reintervenção</th><th class="num">Duração<br />(mediana)</th><th class="num">Internamento<br />(mediana)</th><th class="num">Mortalidade<br />30 dias</th></tr></thead>
+        <tbody>${A.porAbordagem(base).map((r) => html`<tr>
+          <th>${r.abordagem}</th><td class="num">${r.n}</td>
+          <td class="num">${['Robótica', 'Laparoscópica'].includes(r.abordagem) ? fracCel(r.conversao) : '—'}</td>
+          <td class="num">${fracCel(r.complicacoes)}</td><td class="num">${fracCel(r.graves)}</td><td class="num">${fracCel(r.deiscencia)}</td><td class="num">${fracCel(r.reintervencao)}</td>
+          <td class="num">${r.duracao.n ? n1(r.duracao.mediana, 0) + ' min' : '—'}</td><td class="num">${r.internamento.n ? n1(r.internamento.mediana, 0) + ' d' : '—'}</td>
+          <td class="num">${fracCel(r.mort30)}</td>
+        </tr>`)}</tbody>
+      </table></div>
+      <p class="muted small pad">Comparação descritiva, sem ajuste para o tipo de doente nem de cirurgia.</p>
+    </section>
+    ${m.cirurgias.length > 0 && html`<section class="panel"><header class="panel-head"><h2>Cirurgias</h2><span class="muted small">pela lista padronizada</span></header><${Bars} rows=${m.cirurgias.sort((a, b) => b.value - a.value)} /></section>`}
     <section class="panel"><header class="panel-head"><h2>Qualidade da histologia</h2><span class="muted small">${h.n} peças com histologia registada</span></header>
       <div class="stats-row pad">
         <div class="stat"><strong>${h.gg.n ? n1(h.gg.mediana, 0) : '—'}</strong><span>gânglios isolados (mediana)</span></div>
@@ -370,4 +394,102 @@ function Sobrevida({ anos }) {
       <${KmChart} curvas=${[{ nome: 'Sobrevida global', km: os, cor: COR_SG }, { nome: 'Sobrevida livre de doença', km: dfs, cor: COR_SLD, dash: '6 4' }]} />
       <p class="muted small pad">Valores em % com intervalo de confiança a 95 % (Greenwood, log-log). «—» quando já não há doentes seguidos até esse ano. Com menos de ~10 doentes em risco a estimativa é pouco fiável. SLD: só doentes sem metástases (M0) e sem doença residual macroscópica (R2); evento = recidiva local, metástases ou óbito. Mortalidade = 1 − sobrevida global.</p>
     </section>`}`;
+}
+
+// ── Exportação das estatísticas (o que está nos separadores, com os filtros atuais) ──
+const pctN = (p) => (p && p.de ? Math.round((p.taxa * 1000)) / 10 : '');
+function folhaContagem(nome, titulo, rows) {
+  return folha(nome, [C(titulo, 'text', (r) => r.label, 34), C('n', 'num', (r) => r.value, 8)], rows);
+}
+
+export function folhasEstatistica(ctx) {
+  const { periodo, inP, operados, porMes, ano, prod, salasVazias, esperaOnc, esperaNonc, adiados, ativos, semBloco, rgo, salaKey } = ctx;
+  const folhas = [];
+  const soOnc = lerLocal('morb-onc', true);
+  const base = operados.filter((o) => !soOnc || o.oncologico || o.principal);
+  const m = A.morbilidade(base);
+  const mort = A.mortalidadePosOp(base);
+  const h = A.qualidadeHistologia(base);
+  const kv = (rows) => folha('Resumo', [C('Indicador', 'text', (r) => r[0], 58), C('Valor', 'num', (r) => r[1], 12), C('Notas', 'text', (r) => r[2] || '', 40)], rows);
+  folhas.push(kv([
+    ['Período', '', periodo], ['Exportado em', '', fmt(today(), 'dmY')],
+    ['Doentes operados', operados.length], ['Salas com cirurgia', new Set(operados.map(salaKey)).size], ['Salas marcadas sem operados registados', salasVazias],
+    ['Espera LIC → cirurgia, oncológicos (mediana, dias)', esperaOnc ?? ''], ['Espera LIC → cirurgia, não oncológicos (mediana, dias)', esperaNonc ?? ''],
+    ['Doentes ativos na lista de espera (hoje)', ativos.length], ['Sem bloco marcado (hoje)', semBloco.length], ['Em risco de vale (hoje)', semBloco.filter((e) => D.valeInfo(e).risco).length],
+    ['Discussões no grupo', rgo.length], ['Doentes diferentes discutidos', new Set(rgo.map((r) => r.processo)).size], ['Adiamentos', adiados.length],
+    ['Cirurgias na morbimortalidade', base.length, soOnc ? 'só oncológicas' : 'todas'], ['Com complicações (%)', pctN(m.complicacoes), `${m.complicacoes.n}/${m.complicacoes.de}`],
+    ['Clavien-Dindo ≥ III (%)', pctN(m.graves), `${m.graves.n}/${m.graves.de}`], ['Mortalidade a 30 dias (%)', pctN(mort[30]), `${mort[30].m}/${mort[30].n}`], ['Mortalidade a 90 dias (%)', pctN(mort[90]), `${mort[90].m}/${mort[90].n}`]
+  ]));
+  folhas.push(folha('Operados por mes', [C('Mês', 'text', (r) => r.label, 10), C(`Operados (${ano === 'todos' ? 'ano atual' : ano})`, 'num', (r) => r.value, 14)], porMes));
+  folhas.push(folha('Producao por sala', [C('Produção', 'text', (g) => g.producao, 12), C('Local', 'text', (g) => g.local, 18), C('Período', 'text', (g) => TIPO_SALA_LABEL[g.tipoSala] || g.tipoSala, 14),
+    C('Salas', 'num', (g) => g.nSalas, 8), C('Doentes', 'num', (g) => g.doentes, 8), C('Rácio', 'num', (g) => Math.round(g.racio * 100) / 100, 8)], prod));
+  folhas.push(folhaOperados('Operados no periodo', operados, { histologia: true }));
+  folhas.push(folhaContagem('Adiamentos - motivos', 'Motivo', countBy(adiados, (a) => a.motivo)));
+  folhas.push(folha('Adiamentos', [C('Data da sala', 'date', (a) => a.dataSala), C('Processo', 'text', (a) => a.processo, 12), C('Nome', 'text', (a) => a.nome, 26), C('Diagnóstico', 'text', (a) => a.diagnostico, 28),
+    C('Motivo', 'text', (a) => a.motivo, 22), C('Outro motivo', 'text', (a) => a.outroMotivo, 20), C('Sala', 'text', (a) => [a.local, TIPO_SALA_LABEL[a.tipoSala] || a.tipoSala, a.producao].filter(Boolean).join(' · '), 24)], adiados));
+  folhas.push(folhaContagem('Lista - prioridade', 'Prioridade (sem bloco, hoje)', countBy(semBloco, (e) => e.prioridade)));
+  folhas.push(folhaContagem('Lista - patologia', 'Tipo de patologia (sem bloco, hoje)', countBy(semBloco, (e) => e.tipoPatologia)));
+  folhas.push(folhaContagem('Grupo - decisoes', 'Decisão', countBy(rgo.filter((r) => r.decisao), (r) => r.decisao)));
+  folhas.push(folhaContagem('Grupo - tipo', 'Tipo de discussão', countBy(rgo, (r) => r.tipo)));
+  // Tempos
+  const loc = lerLocal('tempos-loc', '');
+  const pcs = A.processosOncologicos().map(A.percurso).filter((pc) => !loc || pc.localizacao === loc);
+  const resumos = A.INTERVALOS.map((iv) => ({ iv, r: A.resumo(pcs.filter((pc) => inP(pc[iv.ate])).map((pc) => A.intervalo(pc, iv)).filter((v) => v !== null)) }));
+  const r1 = (x) => (x === null || x === undefined ? '' : Math.round(x * 10) / 10);
+  folhas.push(folha('Tempos - resumo', [C('Intervalo' + (loc ? ` (${loc})` : ''), 'text', (x) => x.iv.label, 52), C('n', 'num', (x) => x.r.n, 6), C('Mediana (dias)', 'num', (x) => r1(x.r.mediana), 10),
+    C('P25', 'num', (x) => r1(x.r.p25), 8), C('P75', 'num', (x) => r1(x.r.p75), 8), C('Média', 'num', (x) => r1(x.r.media), 8), C('Mínimo', 'num', (x) => x.r.min ?? '', 8), C('Máximo', 'num', (x) => x.r.max ?? '', 8)], resumos));
+  const pcsP = pcs.filter((pc) => A.INTERVALOS.some((iv) => inP(pc[iv.ate])));
+  folhas.push(folha('Tempos - por doente', [C('Processo', 'text', (pc) => pc.processo, 12), C('Nome', 'text', (pc) => pc.nome, 26), C('Localização', 'text', (pc) => pc.localizacao, 11),
+    C('Diagnóstico', 'date', (pc) => pc.diagnostico), C('1.ª consulta', 'date', (pc) => pc.primeiraConsulta), C('Estadiamento completo', 'date', (pc) => pc.estadiamento), C('1.º grupo', 'date', (pc) => pc.grupo1),
+    C('Início neoadjuvância', 'date', (pc) => pc.neoInicio), C('Fim neoadjuvância', 'date', (pc) => pc.neoFim), C('Decisão de cirurgia', 'date', (pc) => pc.decisaoCirurgia), C('Cirurgia', 'date', (pc) => pc.cirurgia),
+    C('Grupo pós-operatório', 'date', (pc) => pc.grupoPosOp), C('Início adjuvância', 'date', (pc) => pc.adjInicio), C('Última consulta', 'date', (pc) => pc.ultimaConsulta),
+    ...A.INTERVALOS.map((iv) => C('Dias: ' + iv.label, 'num', (pc) => A.intervalo(pc, iv) ?? '', 14))], pcsP));
+  // Morbimortalidade
+  folhas.push(folha('Complicacoes', [C('Indicador', 'text', (r) => r[0], 46), C('n', 'num', (r) => r[1], 8), C('Denominador', 'num', (r) => r[2], 11), C('%', 'num', (r) => r[3], 8)], [
+    ['Complicações (qualquer)', m.complicacoes.n, m.complicacoes.de, pctN(m.complicacoes)], ['Clavien-Dindo ≥ III', m.graves.n, m.graves.de, pctN(m.graves)],
+    ...m.porTipo.map((c) => [c.label + (c.key === 'compDeiscencia' ? ' (das anastomoses)' : ''), c.n, c.de, pctN(c)]),
+    ['Conversão (das laparoscópicas e robóticas)', m.conversao.n, m.conversao.de, pctN(m.conversao)], ['Mortalidade a 30 dias', mort[30].m, mort[30].n, pctN(mort[30])], ['Mortalidade a 90 dias', mort[90].m, mort[90].n, pctN(mort[90])],
+    ['Duração da cirurgia, mediana (min)', r1(m.duracao.mediana), m.duracao.n, ''], ['Internamento, mediana (dias)', r1(m.internamento.mediana), m.internamento.n, '']
+  ]));
+  folhas.push(folha('Por abordagem', [C('Abordagem', 'text', (r) => r.abordagem, 22), C('n', 'num', (r) => r.n, 6), C('Conversão (%)', 'num', (r) => pctN(r.conversao), 10), C('Complicações (%)', 'num', (r) => pctN(r.complicacoes), 12),
+    C('Clavien-Dindo ≥ III (%)', 'num', (r) => pctN(r.graves), 12), C('Deiscência (%)', 'num', (r) => pctN(r.deiscencia), 10), C('Reintervenção (%)', 'num', (r) => pctN(r.reintervencao), 12),
+    C('Duração mediana (min)', 'num', (r) => r1(r.duracao.mediana), 12), C('Internamento mediano (dias)', 'num', (r) => r1(r.internamento.mediana), 12), C('Mortalidade 30 d (%)', 'num', (r) => pctN(r.mort30), 12)], A.porAbordagem(base)));
+  folhas.push(folhaContagem('Clavien-Dindo', 'Clavien-Dindo', m.clavien));
+  folhas.push(folhaContagem('ASA', 'ASA', m.asa));
+  folhas.push(folhaContagem('Cirurgias', 'Cirurgia (padronizada)', m.cirurgias.sort((a, b) => b.value - a.value)));
+  folhas.push(folhaContagem('Estomas', 'Estoma', m.estoma));
+  folhas.push(folha('Histologia - qualidade', [C('Indicador', 'text', (r) => r[0], 46), C('n', 'num', (r) => r[1], 8), C('Denominador', 'num', (r) => r[2], 11), C('%', 'num', (r) => r[3], 8)], [
+    ['Gânglios isolados, mediana', r1(h.gg.mediana), h.gg.n, ''], ['≥ 12 gânglios', h.gg12.n, h.gg12.de, pctN(h.gg12)], ['R0', h.r0.n, h.r0.de, pctN(h.r0)], ['CRM positiva (≤ 1 mm)', h.crm.n, h.crm.de, pctN(h.crm)],
+    ['Meso completo', h.mesos.n, h.mesos.de, pctN(h.mesos)], ['Resposta patológica completa (após neoadjuvância)', h.pcr.n, h.pcr.de, pctN(h.pcr)], ['EMVI positiva', h.emvi.n, h.emvi.de, pctN(h.emvi)],
+    ...h.estadio.map((e) => ['Estádio ' + e.label, e.value, h.n, h.n ? Math.round((e.value / h.n) * 1000) / 10 : ''])
+  ]));
+  // Sobrevida (filtros do separador Sobrevida)
+  const origem = lerLocal('sv-origem', 'diagnostico');
+  const filtros = { origem, loc: lerLocal('sv-loc', ''), estadio: lerLocal('sv-est', ''), anoDe: lerLocal('sv-de', ''), anoAte: lerLocal('sv-ate', '') };
+  const rows = A.coorteSobrevida(filtros);
+  const os = A.kaplanMeier(rows.map((r) => r.os));
+  const dfs = A.kaplanMeier(rows.filter((r) => r.dfs).map((r) => r.dfs));
+  const pc = (x) => (x === null || x === undefined ? '' : Math.round(x * 1000) / 10);
+  const linhas = [];
+  for (const [nome, km, inv] of [['Sobrevida global', os, false], ['Mortalidade', os, true], ['Sobrevida livre de doença', dfs, false]]) {
+    for (const y of [1, 2, 3, 4, 5]) {
+      const v = A.kmEm(km, y * A.ANO);
+      const ok = v && !v.semSeguimento;
+      linhas.push({ nome, y, est: ok ? pc(inv ? 1 - v.s : v.s) : '', lo: ok && v.lo !== null ? pc(inv ? 1 - v.hi : v.lo) : '', hi: ok && v.lo !== null ? pc(inv ? 1 - v.lo : v.hi) : '', risco: v ? v.nRisco : 0, ev: v?.eventos ?? '' });
+    }
+  }
+  const desc = [`origem: ${origem === 'cirurgia' ? 'cirurgia' : 'diagnóstico'}`, filtros.loc && 'localização ' + filtros.loc, filtros.estadio && 'estádio ' + filtros.estadio, (filtros.anoDe || filtros.anoAte) && `operados ${filtros.anoDe || '…'}–${filtros.anoAte || '…'}`].filter(Boolean).join('; ');
+  folhas.push(folha('Sobrevida', [C(`Indicador (${desc})`, 'text', (r) => r.nome, 40), C('Ano', 'num', (r) => r.y, 6), C('Estimativa (%)', 'num', (r) => r.est, 12), C('IC 95% inferior', 'num', (r) => r.lo, 12), C('IC 95% superior', 'num', (r) => r.hi, 12),
+    C('Em risco', 'num', (r) => r.risco, 9), C('Eventos acumulados', 'num', (r) => r.ev, 11)], linhas));
+  const passos = (km) => km.steps.map((st) => ({ ...st, ci: A.kmEm(km, st.t) }));
+  const colsKm = [C('Tempo (dias)', 'num', (st) => st.t, 10), C('Tempo (meses)', 'num', (st) => Math.round((st.t / 30.4375) * 10) / 10, 10), C('Sobrevida (%)', 'num', (st) => pc(st.s), 11),
+    C('IC 95% inferior', 'num', (st) => (st.ci?.lo !== null && st.ci?.lo !== undefined ? pc(st.ci.lo) : ''), 11), C('IC 95% superior', 'num', (st) => (st.ci?.hi !== null && st.ci?.hi !== undefined ? pc(st.ci.hi) : ''), 11),
+    C('Em risco', 'num', (st) => st.n, 9), C('Eventos', 'num', (st) => st.d, 8)];
+  folhas.push(folha('Curva SG', colsKm, passos(os)));
+  folhas.push(folha('Curva SLD', colsKm, passos(dfs)));
+  folhas.push(folha('Sobrevida - por doente', [C('Processo', 'text', (r) => r.processo, 12), C('Nome', 'text', (r) => r.pc.nome, 26), C('Localização', 'text', (r) => r.pc.localizacao, 11), C('Estádio', 'text', (r) => r.pc.estadio, 8),
+    C('Diagnóstico', 'date', (r) => r.pc.diagnostico), C('Cirurgia', 'date', (r) => r.pc.cirurgia), C('Último contacto', 'date', (r) => r.pc.ultimoContacto), C('Óbito', 'date', (r) => r.pc.obito),
+    C('Recidiva local', 'date', (r) => r.pc.recidiva), C('Metástases', 'date', (r) => r.pc.metastase), C('SG: tempo (meses)', 'num', (r) => Math.round((r.os.t / 30.4375) * 10) / 10, 10), C('SG: óbito (1/0)', 'num', (r) => r.os.e, 8),
+    C('SLD: tempo (meses)', 'num', (r) => (r.dfs ? Math.round((r.dfs.t / 30.4375) * 10) / 10 : ''), 10), C('SLD: evento (1/0)', 'num', (r) => (r.dfs ? r.dfs.e : ''), 8)], rows));
+  return folhas;
 }

@@ -1,4 +1,4 @@
-import { SEGMENTOS, estadioTNM, PCS_FREQUENTES } from './clinico.js';
+import { SEGMENTOS, estadioTNM, PCS_FREQUENTES, compDiagnostico, compCirurgia } from './clinico.js';
 
 // Valores iniciais. Tudo isto é editável em Definições dentro da app.
 
@@ -53,6 +53,15 @@ export function defaultConfig() {
     neoadj: { tntSemanas: 4, consultaSemanas: 6, reestadiamentoSemanas: 8, preopSemanas: 9, cirurgiaMinSemanas: 10, cirurgiaMaxSemanas: 12 },
     choices: {
       tipoPatologia: ['Cólon', 'Recto', 'Canal anal', 'Proctologia', 'Parede abdominal', 'Outra'],
+      dxTipo: ['Adenocarcinoma', 'Adenoma / pólipo não ressecável por endoscopia', 'Neoplasia neuroendócrina', 'Carcinoma epidermoide', 'GIST / outro tumor',
+        'Recidiva / metástase de cancro colorretal', 'Doença diverticular', 'Doença de Crohn', 'Colite ulcerosa', 'Endometriose', 'Volvo', 'Estoma para reconstrução de trânsito',
+        'Doença hemorroidária', 'Fístula perianal', 'Fissura anal', 'Abcesso perianal', 'Prolapso rectal', 'Quisto pilonidal', 'Condilomas', 'Hérnia paraestomal', 'Outro'],
+      cirurgiaTipo: ['Hemicolectomia direita', 'Hemicolectomia direita alargada', 'Colectomia transversa', 'Hemicolectomia esquerda', 'Sigmoidectomia', 'Colectomia segmentar',
+        'Colectomia total', 'Proctocolectomia total', 'Resseção anterior alta do recto', 'Resseção anterior baixa do recto', 'Resseção ultrabaixa com anastomose coloanal',
+        'Amputação abdominoperineal', 'Operação de Hartmann', 'Reconstrução do trânsito após Hartmann', 'Encerramento de ileostomia', 'Ileostomia de derivação',
+        'Colostomia de derivação', 'Excisão local transanal (TAMIS/TEM)', 'Exenteração pélvica', 'Laparoscopia / laparotomia exploradora', 'Correção de hérnia paraestomal',
+        'Hemorroidectomia', 'Hemorroidopexia / desarterialização', 'Fistulotomia', 'Colocação de seton', 'Retalho de avanço', 'Esfincterotomia lateral interna',
+        'Drenagem de abcesso perianal', 'Exérese de quisto pilonidal', 'Exérese de condilomas', 'Reparação de prolapso rectal', 'Outra'],
       tipoExame: ['Colonoscopia (com biópsias)', 'Análises e marcadores (CEA)', 'Revisão de lâminas', 'TC TAP', 'RM pélvica', 'Consentimento', 'LIC', 'Retoscopia / colonoscopia', 'Ecoendoscopia retal', 'Colonografia por TC', 'PET-TC', 'Avaliação cardiológica', 'Outro'],
       motivoConsulta: ['Rectorragias', 'Alteração do trânsito intestinal', 'Anemia ferropénica', 'PSOF positiva (rastreio)', 'Lesão em colonoscopia', 'Achado em TC', 'Dor abdominal', 'Emagrecimento', 'Tenesmo / dor anal', 'Suboclusão / oclusão'],
       origemEstudo: ['Consulta externa', 'Rastreio (PSOF)', 'Centro de saúde', 'Gastrenterologia', 'Urgência', 'Outro hospital', 'Outra'],
@@ -276,6 +285,8 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
     const segs = loc === 'Cólon' ? Object.keys(PROC_COLON) : loc === 'Recto' ? ['Junção rectossigmoideia', 'Recto superior', 'Recto médio', 'Recto inferior'] : ['Canal anal'];
     const seg = pick(segs);
     const cid = (SEGMENTOS[loc].find(([x]) => x === seg) || [])[1] || '';
+    const dxTxt = compDiagnostico('Adenocarcinoma', seg);
+    const dxCampos = { dxTipo: 'Adenocarcinoma', dxLocal: seg };
     const genero = /^(Maria|Ana|Rosa|Fernanda|Isabel|Teresa|Helena|Glória|Lurdes|Conceição) /.test(nm) ? 'F' : 'M';
     const idade = between(46, 86);
     const diag = addDays(td, -between(150, 2250));
@@ -297,19 +308,19 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
       mrf: loc === 'Recto' ? (T.startsWith('T4') ? 'Invadida' : chance(0.3) ? 'Ameaçada (≤ 1 mm)' : 'Livre') : '', mrEmvi: loc === 'Recto' ? (chance(0.25) ? 'Sim' : 'Não') : '', notas: ''
     });
     const eid = uid();
-    out.estudo.push({ id: eid, fase: 'inicial', processo, nome: nm, idade: String(idade), dataConsulta: consulta, motivo: pick(['Rectorragias', 'Anemia ferropénica', 'PSOF positiva (rastreio)', 'Alteração do trânsito intestinal', 'Lesão em colonoscopia']), origem: pick(['Rastreio (PSOF)', 'Centro de saúde', 'Gastrenterologia', 'Consulta externa']), medicoId: '', tipoPatologia: loc, suspeita: `Adenocarcinoma — ${seg.toLowerCase()}`, notas: '', alerta: '', estado: 'Concluído', rgoId: '', motivoSaida: neo ? 'Neoadjuvância' : 'Cirurgia', dataGrupo: grupo1 });
+    out.estudo.push({ id: eid, fase: 'inicial', processo, nome: nm, idade: String(idade), dataConsulta: consulta, motivo: pick(['Rectorragias', 'Anemia ferropénica', 'PSOF positiva (rastreio)', 'Alteração do trânsito intestinal', 'Lesão em colonoscopia']), origem: pick(['Rastreio (PSOF)', 'Centro de saúde', 'Gastrenterologia', 'Consulta externa']), medicoId: '', tipoPatologia: loc, suspeita: dxTxt, ...dxCampos, notas: '', alerta: '', estado: 'Concluído', rgoId: '', motivoSaida: neo ? 'Neoadjuvância' : 'Cirurgia', dataGrupo: grupo1 });
     const exs = [['Colonoscopia (com biópsias)', diag], ['Revisão de lâminas', addDays(consulta, between(2, 8))], ['TC TAP', addDays(estad, -between(0, 6))], ['Análises e marcadores (CEA)', addDays(consulta, between(1, 5))]];
     if (loc !== 'Cólon') exs.push(['RM pélvica', estad]);
     else exs[2][1] = estad;
     exs.push(['Consentimento', addDays(estad, between(0, 4))], ['LIC', addDays(estad, between(0, 4))]);
     exs.forEach(([tipo, d], k) => out.exames.push({ id: uid(), estudoId: eid, tipo, estado: 'realizado', ordem: k + 1, dataPedido: addDays(consulta, k ? 0 : -20), dataMarcada: '', dataRealizado: d, resultado: '' }));
     const rgo1 = uid();
-    out.rgo.push({ id: rgo1, processo, nome: nm, tipo: '1.ª discussão', diagnostico: `Adenocarcinoma — ${seg.toLowerCase()} c${T}${Nn === 'N0' ? 'N0' : 'N+'}`, dataGrupo: grupo1, presencial: 'Não presencial', pedidoExames: true, exames: { tc: true, rmn: loc !== 'Cólon', colono: true, outro: false, outroTxt: '' }, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: neo ? 'Neoadjuvância' : 'Cirurgia', intuito: neo ? 'Neoadjuvante' : 'Curativo', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', estudoId: eid, discussoes: [disc(grupo1, neo ? 'Neoadjuvância' : 'Cirurgia', neo ? 'Neoadjuvante' : 'Curativo', '1.ª discussão')] });
+    out.rgo.push({ id: rgo1, processo, nome: nm, tipo: '1.ª discussão', diagnostico: `${dxTxt} c${T}${Nn === 'N0' ? 'N0' : 'N+'}`, ...dxCampos, dataGrupo: grupo1, presencial: 'Não presencial', pedidoExames: true, exames: { tc: true, rmn: loc !== 'Cólon', colono: true, outro: false, outroTxt: '' }, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: neo ? 'Neoadjuvância' : 'Cirurgia', intuito: neo ? 'Neoadjuvante' : 'Curativo', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', estudoId: eid, discussoes: [disc(grupo1, neo ? 'Neoadjuvância' : 'Cirurgia', neo ? 'Neoadjuvante' : 'Curativo', '1.ª discussão')] });
     out.estudo[out.estudo.length - 1].rgoId = rgo1;
     let cir;
     if (neo) {
       const ini = addDays(grupo1, between(14, 30));
-      const rec = { id: uid(), processo, nome: nm, diagnostico: `Adenocarcinoma do ${seg.toLowerCase()} c${T}${Nn === 'N0' ? 'N0' : 'N+'}`, dataDecisao: grupo1, rgoId: rgo1, notas: '' };
+      const rec = { id: uid(), processo, nome: nm, diagnostico: `${dxTxt} c${T}${Nn === 'N0' ? 'N0' : 'N+'}`, ...dxCampos, dataDecisao: grupo1, rgoId: rgo1, notas: '' };
       if (tnt) Object.assign(rec, { tipo: 'TNT', rt: true, rtTipo: 'Curta (5 × 5 Gy)', rtDose: '25', rtFracoes: '5', rtInicio: ini, rtFim: addDays(ini, 6), qt: true, qtEsquema: 'CAPOX', qtCiclos: '6', qtInicio: addDays(ini, 20), qtFim: addDays(ini, 20 + 126) });
       else Object.assign(rec, { tipo: 'QRT longa', rt: true, rtTipo: 'Longa (QRT, 50,4 Gy em 28 fr.)', rtDose: '50.4', rtFracoes: '28', rtInicio: ini, rtFim: addDays(ini, 38), qt: true, qtEsquema: 'Capecitabina (concomitante)', qtCiclos: '', qtInicio: ini, qtFim: addDays(ini, 38) });
       rec.dataInicio = ini;
@@ -329,27 +340,29 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
     if (cir > addDays(td, -40)) cir = addDays(td, -between(40, 70));
     // cirurgia
     const ab = rnd();
-    const abordagem = ab < 0.72 ? 'Laparoscópica' : ab < 0.8 ? 'Laparoscópica convertida' : ab < 0.9 ? 'Aberta' : 'Robótica';
-    const lap = abordagem !== 'Aberta' && abordagem !== 'Laparoscópica convertida';
+    const abordagem = ab < 0.8 ? 'Laparoscópica' : ab < 0.9 ? 'Aberta' : 'Robótica';
+    const convertida = abordagem !== 'Aberta' && chance(0.09);
+    const lap = abordagem !== 'Aberta' && !convertida;
     const v = lap ? '4' : '0';
-    let cirurgia, codes, anast, estoma = 'Nenhum';
+    let cirurgia, cirTipo, codes, anast, estoma = 'Nenhum';
     if (loc === 'Cólon') {
       const [nomeCir, bp, an] = PROC_COLON[seg] || ['Colectomia segmentar', 'N', 'Colocólica'];
-      cirurgia = `${nomeCir} ${lap ? 'laparoscópica' : 'aberta'}`; codes = [pcs(`0DT${bp}${v}ZZ`)]; anast = an;
+      cirTipo = nomeCir; codes = [pcs(`0DT${bp}${v}ZZ`)]; anast = an;
     } else if (loc === 'Recto' && seg === 'Recto inferior' && Number(dist) <= 4) {
-      cirurgia = `Amputação abdominoperineal ${lap ? 'laparoscópica' : 'aberta'}`; codes = [pcs(`0DTP${v}ZZ`), pcs('0DTQ0ZZ'), pcs(`0D1N${v}Z4`)]; anast = 'Sem anastomose'; estoma = 'Colostomia terminal';
+      cirTipo = 'Amputação abdominoperineal'; codes = [pcs(`0DTP${v}ZZ`), pcs('0DTQ0ZZ'), pcs(`0D1N${v}Z4`)]; anast = 'Sem anastomose'; estoma = 'Colostomia terminal';
     } else if (loc === 'Canal anal') {
-      cirurgia = 'Amputação abdominoperineal de resgate'; codes = [pcs(`0DTP${v}ZZ`), pcs('0DTQ0ZZ'), pcs(`0D1N${v}Z4`)]; anast = 'Sem anastomose'; estoma = 'Colostomia terminal';
+      cirTipo = 'Amputação abdominoperineal'; codes = [pcs(`0DTP${v}ZZ`), pcs('0DTQ0ZZ'), pcs(`0D1N${v}Z4`)]; anast = 'Sem anastomose'; estoma = 'Colostomia terminal';
     } else {
       const baixa = seg === 'Recto inferior' || seg === 'Recto médio';
-      cirurgia = `Resseção anterior ${baixa ? 'baixa' : 'alta'} do recto ${lap ? 'laparoscópica' : 'aberta'}${baixa ? ' + ileostomia' : ''}`;
+      cirTipo = `Resseção anterior ${baixa ? 'baixa' : 'alta'} do recto`;
       codes = [pcs(`0DTP${v}ZZ`), ...(baixa ? [pcs(`0D1B${v}Z4`)] : [])]; anast = seg === 'Recto inferior' && chance(0.3) ? 'Coloanal' : 'Colorretal'; estoma = baixa ? 'Ileostomia de proteção' : 'Nenhum';
     }
     if (abordagem === 'Robótica') codes.push(pcs('8E0W4CZ'));
+    cirurgia = compCirurgia(cirTipo, abordagem, '', convertida);
     const op = {
-      id: uid(), processo, nome: nm, idade: String(idade), tipoPatologia: loc, diagnostico: `Adenocarcinoma — ${seg.toLowerCase()}`, cirurgia, tipoAdmissao: 'Convencional', oncologico: true, principal: true,
+      id: uid(), processo, nome: nm, idade: String(idade), tipoPatologia: loc, diagnostico: dxTxt, ...dxCampos, cirurgia, cirTipo, tipoAdmissao: 'Convencional', oncologico: true, principal: true,
       dataLIC: addDays(neo ? cir : grupo1, neo ? -30 : 0), notas: '', ordem: '1', salaId: '', dataCir: cir, tipoSala: 'MT', local: 'Bloco Central', producao: 'Normal', listaOrigem: 'Principal', histologiaPendente: false, histologiaPronta: true, rgoId: '',
-      asa: pick(['I', 'II', 'II', 'II', 'III', 'III']), urgente: false, pcs: codes, abordagem, anastomose: anast, anastTecnica: anast === 'Sem anastomose' ? '' : anast === 'Coloanal' ? 'Manual' : 'Mecânica',
+      asa: pick(['I', 'II', 'II', 'II', 'III', 'III']), urgente: false, pcs: codes, abordagem, convertida, anastomose: anast, anastTecnica: anast === 'Sem anastomose' ? '' : anast === 'Coloanal' ? 'Manual' : 'Mecânica',
       anastConfig: anast === 'Ileocólica' ? 'Látero-lateral' : anast === 'Sem anastomose' ? '' : 'Término-terminal', estoma, duracao: String(between(loc === 'Cólon' ? 110 : 170, loc === 'Cólon' ? 240 : 360))
     };
     // complicações

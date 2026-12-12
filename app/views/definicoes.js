@@ -9,6 +9,7 @@ import { WhoAmI } from './setup.js';
 import { ExportDialog } from './estatistica.js';
 
 const LISTAS = [
+  ['dxTipo', 'Diagnósticos padronizados (deixa «Outro» no fim)'], ['cirurgiaTipo', 'Cirurgias padronizadas, sem a abordagem (deixa «Outra» no fim)'],
   ['tipoExame', 'Exames e passos do estudo (Consulta)'], ['origemEstudo', 'Origem dos doentes da Consulta'], ['motivoConsulta', 'Motivos de vinda à Consulta'],
   ['tipoPatologia', 'Tipos de patologia'], ['tipoAdmissao', 'Tipos de admissão'], ['prioridade', 'Prioridades (a primeira é a «normal»)'],
   ['tipoRgo', 'Tipos de discussão no grupo'], ['decisao', 'Decisões do grupo'], ['intuito', 'Intuito'], ['tipoNeoadj', 'Esquemas de neoadjuvância'],
