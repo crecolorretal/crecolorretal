@@ -22,6 +22,7 @@ import { FerramentasView } from './views/ferramentas.js';
 import { EquipaView } from './views/equipa.js';
 import { EstatisticaView } from './views/estatistica.js';
 import { DefinicoesView } from './views/definicoes.js';
+import { DadosView } from './views/dados.js';
 
 const PERCURSO = [
   { path: 'estudo', label: 'Consulta', icon: 'search', count: () => D.estudosAtivos().length, view: EstudoView },
@@ -38,6 +39,7 @@ const PERCURSO = [
 
 const APOIO = [
   { path: 'doentes', label: 'Doentes', icon: 'note', view: DoentesView },
+  { path: 'dados', label: 'Dados em falta', icon: 'filter', view: DadosView },
   { path: 'secretariado', label: 'Secretariado', icon: 'desk', view: SecretariadoView, count: () => list('tarefas', (t) => t.destino === 'secretariado' && !t.feito).length },
   { path: 'internamento', label: 'Internamento', icon: 'bed', view: InternamentoView, count: () => D.internados().length },
   { path: 'textos', label: 'Textos e documentos', icon: 'text', view: TextosView },

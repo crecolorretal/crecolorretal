@@ -5,7 +5,7 @@ import { today, diffDays } from './dates.js';
 import * as D from './domain.js';
 import { Btn, toast } from './ui/kit.js';
 import { downloadXlsx } from './xlsx.js';
-import { COMPLICACOES, pcsTexto, clavienGrave, temComplicacao } from './clinico.js';
+import { COMPLICACOES, pcsTexto, clavienGrave, temComplicacao, imc, larsCategoria, apresentacaoUrgente } from './clinico.js';
 import { ESTADOS_EXAME } from './defaults.js';
 
 export const C = (h, type, get, w) => ({ h, type, get, w });
@@ -93,7 +93,7 @@ export function exportarNeoadj(nome, rows) {
     C('QT', 'text', (n) => sn(!!n.qt), 6), C('QT esquema', 'text', (n) => n.qtEsquema, 18), C('QT ciclos', 'num', (n) => n.qtCiclos, 8), C('QT início', 'date', (n) => n.qtInicio), C('QT fim', 'date', (n) => n.qtFim),
     C('Início do tratamento', 'date', (n) => n.dataInicio || D.datasNeoadj(n).dataInicio), C('Fim do tratamento', 'date', (n) => n.dataFim || D.datasNeoadj(n).dataFim),
     C('Reestadiamento', 'text', (n) => { const r = n.reestId && get('estudo', n.reestId); return r ? (r.estado === 'Em estudo' ? 'A decorrer' : 'Concluído') : ''; }, 12),
-    C('Grupo pós-neoadjuvância', 'date', (n) => n.dataGrupo), C('Notas', 'text', (n) => n.notas, 30)
+    C('Grupo pós-neoadjuvância', 'date', (n) => n.dataGrupo), C('Cumprimento', 'text', (n) => n.cumprimento, 20), C('Toxicidade', 'text', (n) => n.toxicidade, 14), C('Notas', 'text', (n) => n.notas, 30)
   ], rows);
 }
 
@@ -125,13 +125,17 @@ const colsOperado = () => [
   C('Duração (min)', 'num', (o) => o.duracao, 9), C('Data da alta', 'date', (o) => o.dataAlta), C('Internamento (dias)', 'num', (o) => (o.dataAlta ? diffDays(o.dataCir, o.dataAlta) : ''), 9),
   C('Complicações', 'text', (o) => (o.clavien ? sn(o.clavien !== '0' || temComplicacao(o)) : ''), 10), ...COMPLICACOES.map((c) => C(c.label, 'text', (o) => (o.clavien ? sn(!!o[c.key]) : ''), 12)),
   C('Outras complicações', 'text', (o) => o.compOutras, 20), C('Clavien-Dindo', 'text', (o) => o.clavien, 8), C('Clavien-Dindo ≥ III', 'text', (o) => (o.clavien ? sn(clavienGrave(o.clavien)) : ''), 9),
+  C('Grau ISREC', 'text', (o) => o.deiscenciaGrau, 7), C('Transfusão', 'text', (o) => o.transfusao, 8), C('Perfuração do tumor/peça', 'text', (o) => o.perfuracao, 16),
+  C('Reinternamento 30 dias', 'text', (o) => o.reinternamento30, 9), C('Data do reinternamento', 'date', (o) => o.reinternamentoData), C('Motivo do reinternamento', 'text', (o) => o.reinternamentoMotivo, 22),
+  C('Encerramento do estoma', 'date', (o) => D.estomaInfo(o)?.fechado || ''), C('Estoma definitivo', 'text', (o) => (D.estomaInfo(o) ? sn(!!o.estomaDefinitivo) : ''), 8),
   C('N.º de reintervenções', 'num', (o) => (o.reops || []).length, 9), C('Dados em falta', 'text', (o) => D.registoEmFalta(o).join(', '), 22)
 ];
 const colsHisto = () => [
   C('Histologia: data', 'date', (o) => o.hData), C('Tipo histológico', 'text', (o) => o.hTipo, 18), C('Grau', 'text', (o) => o.hGrau, 14), C('pTNM', 'text', (o) => D.tnmTexto(o), 12),
   C('Estádio', 'text', (o) => D.estadioDe(o), 8), C('Gânglios', 'num', (o) => o.hGg, 8), C('Positivos', 'num', (o) => o.hGgPos, 8), C('EMVI', 'text', (o) => o.hEmvi, 6),
   C('Invasão linfovascular', 'text', (o) => o.hLvi, 8), C('Invasão perineural', 'text', (o) => o.hPni, 8), C('R', 'text', (o) => o.hR, 6), C('CRM (mm)', 'num', (o) => o.hCrm, 8),
-  C('Margem distal (mm)', 'num', (o) => o.hMargemDistal, 8), C('Meso', 'text', (o) => o.hMesos, 12), C('TRG', 'text', (o) => o.hTrg, 14), C('MMR', 'text', (o) => o.hMmr, 12)
+  C('Margem distal (mm)', 'num', (o) => o.hMargemDistal, 8), C('Meso', 'text', (o) => o.hMesos, 12), C('TRG', 'text', (o) => o.hTrg, 14), C('MMR', 'text', (o) => o.hMmr, 12),
+  C('Depósitos tumorais', 'text', (o) => o.hDepositos, 8), C('Budding', 'text', (o) => o.hBudding, 12)
 ];
 export const folhaOperados = (nome, rows, { histologia = false } = {}) => folha(nome, [...colsOperado(), ...(histologia ? colsHisto() : [])], rows);
 export function exportarOperados(nome, rows, { histologia = false } = {}) {
@@ -158,7 +162,10 @@ export function exportarFollowup(nome, rows) {
     C('Recidiva local', 'text', (f) => sn(!!f.recidivaLocal), 8), C('Data da recidiva', 'date', (f) => f.dataRecidivaLocal), C('Metástases', 'text', (f) => sn(!!f.metastases), 8),
     C('Data das metástases', 'date', (f) => f.dataMetastases), C('Local das metástases', 'text', (f) => (f.localMetastases || []).join(', '), 16),
     C('Data do óbito', 'date', (f) => f.dataObito), C('Causa do óbito', 'text', (f) => f.causaObito, 18), C('Adjuvância', 'text', (f) => f.adjuvancia, 14), C('Esquema', 'text', (f) => f.adjEsquema, 12),
-    C('Consulta de Oncologia', 'date', (f) => f.dataConsultaOncologia), C('Adjuvância: início', 'date', (f) => f.adjInicio), C('Adjuvância: fim', 'date', (f) => f.adjFim), C('CEA', 'text', (f) => f.cea, 8), C('Notas', 'text', (f) => f.notas, 30)
+    C('Consulta de Oncologia', 'date', (f) => f.dataConsultaOncologia), C('Adjuvância: início', 'date', (f) => f.adjInicio), C('Adjuvância: fim', 'date', (f) => f.adjFim),
+    C('Tratamento da recidiva', 'text', (f) => f.recidivaTratamento, 22), C('Segundo primário', 'text', (f) => (f.segundoPrimario ? `Sim${f.segundoPrimarioLocal ? ' (' + f.segundoPrimarioLocal + ')' : ''}` : 'Não'), 14),
+    C('LARS score', 'num', (f) => f.larsScore, 8), C('LARS categoria', 'text', (f) => larsCategoria(f.larsScore), 11), C('Watch & wait', 'text', (f) => sn(!!f.ww), 8), C('W&W: início', 'date', (f) => f.wwInicio),
+    C('W&W: recrescimento', 'date', (f) => f.wwRecrescimentoData), C('Por rediscutir no grupo', 'text', (f) => sn(D.recidivaSemGrupo(f)), 9), C('CEA', 'text', (f) => f.cea, 8), C('Notas', 'text', (f) => f.notas, 30)
   ], rows);
 }
 
@@ -167,7 +174,11 @@ export function exportarDoentes(nome, rows, etapaDe) {
   exportarTabela(nome, [
     ...colsDoente(), C('Data de nascimento', 'date', (r) => ficha(r).dataNasc), C('Segmento', 'text', (r) => ficha(r).segmento, 18), C('CID-10', 'text', (r) => ficha(r).cid10, 8),
     C('Distância à margem anal (cm)', 'num', (r) => ficha(r).distanciaMA, 10), C('Data do diagnóstico', 'date', (r) => ficha(r).dataDiagnostico), C('1.ª consulta', 'date', (r) => ficha(r).dataPrimeiraConsulta),
-    C('cT', 'text', (r) => ficha(r).cT, 6), C('cN', 'text', (r) => ficha(r).cN, 6), C('cM', 'text', (r) => ficha(r).cM, 6), C('Etapa atual', 'text', (r) => etapaDe(r.processo)[0], 16)
+    C('cT', 'text', (r) => ficha(r).cT, 6), C('cN', 'text', (r) => ficha(r).cN, 6), C('cM', 'text', (r) => ficha(r).cM, 6),
+    C('Peso (kg)', 'num', (r) => ficha(r).peso, 7), C('Altura (cm)', 'num', (r) => ficha(r).altura, 7), C('IMC', 'num', (r) => imc(ficha(r).peso, ficha(r).altura) ?? '', 6), C('ECOG', 'num', (r) => ficha(r).ecog, 6),
+    C('Charlson com idade', 'num', (r) => D.charlsonDe(r.processo)?.ajustado ?? '', 8), C('Anticoagulação', 'text', (r) => ficha(r).anticoag, 16), C('Tabagismo', 'text', (r) => ficha(r).tabagismo, 11),
+    C('Apresentação', 'text', (r) => ficha(r).apresentacao, 16), C('Apresentação urgente', 'text', (r) => (ficha(r).apresentacao ? sn(apresentacaoUrgente(ficha(r).apresentacao)) : ''), 8),
+    C('CEA ao diagnóstico', 'num', (r) => ficha(r).ceaDx, 8), C('RAS', 'text', (r) => ficha(r).ras, 14), C('BRAF', 'text', (r) => ficha(r).braf, 12), C('Etapa atual', 'text', (r) => etapaDe(r.processo)[0], 16)
   ], rows);
 }
 

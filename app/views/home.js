@@ -3,6 +3,8 @@ import { list, insert, update, remove, store, config } from '../store.js';
 import { useDB, Icon, Btn, Check, InlineText, go, Empty, Dot } from '../ui/kit.js';
 import { today, fmt, addDays, diffDays } from '../dates.js';
 import * as D from '../domain.js';
+import * as Q from '../qualidade.js';
+import { DadosCard } from './dados.js';
 
 export function TaskList({ destino, title = 'Para fazer' }) {
   useDB();
@@ -62,36 +64,25 @@ function Route() {
   </section>`;
 }
 
+function AlertList({ items }) {
+  return html`<ul class="alerts">
+    ${items.map((i) => html`<li><a href=${'#/' + i.href}><${Dot} tone=${i.tone} /><span class="alert-text">${i.text}</span><${Icon} name="right" size=${16} /></a></li>`)}
+  </ul>`;
+}
+
+function Urgente() {
+  const items = Q.alertasUrgentes();
+  return html`<section class=${'panel urgente' + (items.length ? ' has' : '')} aria-label="Urgente">
+    <header class="panel-head"><h2><${Icon} name="alert" size=${18} />Urgente</h2>${items.length > 0 && html`<span class="urg-n">${items.length}</span>`}</header>
+    ${items.length === 0 ? html`<p class="muted small pad">Sem urgências: pré-operatórios, vales, recidivas, watch & wait, adjuvância e neoadjuvância em dia.</p>` : html`<${AlertList} items=${items} />`}
+  </section>`;
+}
+
 function Alerts() {
-  const semDecisao = D.rgoSemDecisao().length;
-  const risco = D.ativosNaLista().filter((e) => !e.salaId && D.valeInfo(e).risco).length;
-  const adiados = list('lista', (e) => e.status === 'Adiado' && !e.salaId).length;
-  const prontas = list('operados', (o) => o.histologiaPendente && o.histologiaPronta).length;
-  const t = today();
-  const semana = addDays(t, 7);
-  const salasVazias = list('salas', (s) => s.data > t && s.data <= semana && D.doentesDaSala(s.id).length === 0);
-  const neoSemFim = list('neoadj', (n) => !n.dataGrupo && !n.dataFim).length;
-  const estudos = D.estudosAtivos().map((e) => D.progressoEstudo(e));
-  const porPedir = estudos.reduce((n, p) => n + p.porPedir, 0);
-  const atrasados = estudos.reduce((n, p) => n + p.atrasados, 0);
-  const semana7 = addDays(today(), 7);
-  const preopUrgente = D.preopPendentes().filter((e) => D.salaOf(e).data <= semana7).length;
-  const items = [
-    semDecisao && { tone: 'risk', text: `Falta registar a decisão do grupo em ${semDecisao} ${semDecisao === 1 ? 'doente' : 'doentes'}`, href: 'rgo?tab=reuniao&semdecisao=1' },
-    atrasados && { tone: 'warn', text: `${atrasados} ${atrasados === 1 ? 'exame pedido há muito tempo' : 'exames pedidos há muito tempo'} em doentes da Consulta`, href: 'estudo?f=atrasados' },
-    porPedir && { tone: 'warn', text: `${porPedir} ${porPedir === 1 ? 'exame por pedir' : 'exames por pedir'} em doentes da Consulta`, href: 'estudo?f=porpedir' },
-    preopUrgente && { tone: 'risk', text: `${preopUrgente} ${preopUrgente === 1 ? 'doente operado' : 'doentes operados'} nos próximos 7 dias com o pré-operatório incompleto`, href: 'preop?f=pendentes' },
-    risco && { tone: 'risk', text: `${risco} ${risco === 1 ? 'doente' : 'doentes'} em risco de vale cirúrgico sem bloco`, href: 'lista?risco=1' },
-    salasVazias.length && { tone: 'warn', text: `${salasVazias.length} ${salasVazias.length === 1 ? 'sala' : 'salas'} da próxima semana sem doentes`, href: 'bloco' },
-    adiados && { tone: 'warn', text: `${adiados} ${adiados === 1 ? 'doente adiado' : 'doentes adiados'} à espera de nova data`, href: 'lista?estado=Adiado' },
-    prontas && { tone: 'ok', text: `${prontas} ${prontas === 1 ? 'histologia pronta' : 'histologias prontas'} para decidir`, href: 'histologia' },
-    neoSemFim && { tone: 'neutral', text: `${neoSemFim} em neoadjuvância sem data de fim registada`, href: 'neoadjuvancia' }
-  ].filter(Boolean);
+  const items = Q.alertasAtencao();
   return html`<section class="panel">
     <header class="panel-head"><h2>Atenção</h2></header>
-    ${items.length === 0 ? html`<p class="muted small pad">Nada pendente. Bom trabalho.</p>` : html`<ul class="alerts">
-      ${items.map((i) => html`<li><a href=${'#/' + i.href}><${Dot} tone=${i.tone} /><span class="alert-text">${i.text}</span><${Icon} name="right" size=${16} /></a></li>`)}
-    </ul>`}
+    ${items.length === 0 ? html`<p class="muted small pad">Nada pendente. Bom trabalho.</p>` : html`<${AlertList} items=${items} />`}
   </section>`;
 }
 
@@ -126,10 +117,12 @@ export function Home() {
       ${links.length > 0 && html`<div class="home-links">${links.map((l) => html`<a class="btn btn-ghost btn-sm" href=${l.url} target="_blank" rel="noopener noreferrer"><${Icon} name="link" size=${14} /><span>${l.nome}</span></a>`)}</div>`}
     </header>
     <${Route} />
+    <${Urgente} />
     <div class="home-grid">
       <${Alerts} />
       <${TaskList} destino="equipa" />
       <${NextRooms} />
+      <${DadosCard} />
     </div>
   </div>`;
 }

@@ -7,7 +7,8 @@ import { today, fmt, diffDays } from '../dates.js';
 import * as D from '../domain.js';
 import {
   ASA, ABORDAGEM, ANASTOMOSE, ANAST_TECNICA, ANAST_CONFIG, ESTOMA, CLAVIEN, CLAVIEN_LABEL, COMPLICACOES, PCS_FREQUENTES, pcsValido, pcsDescricao, CAUSA_OBITO,
-  T_OPC, N_OPC, M_OPC, TIPO_HISTO, GRAU, RADICALIDADE, MESOS, TRG, MMR, SIM_NAO, estadioTNM, sugerirPcs
+  T_OPC, N_OPC, M_OPC, TIPO_HISTO, GRAU, RADICALIDADE, MESOS, TRG, MMR, SIM_NAO, estadioTNM, sugerirPcs,
+  ISREC, PERFURACAO, BUDDING
 } from '../clinico.js';
 import { CirurgiaPicker, cirInicial } from './padroes.js';
 
@@ -84,7 +85,12 @@ export function CirurgiaDialog({ close, id }) {
     if (f.clavien && f.clavien !== '0' && !algumaComp) return toast('Indica qual foi a complicação (ou escreve-a em «Outras»).', 'warn');
     if (f.clavien === 'V' && !obito.data) return toast('Clavien-Dindo V: indica a data do óbito.', 'warn');
     if (f.dataAlta && f.dataAlta < f.dataCir) return toast('A data da alta é anterior à da cirurgia.', 'warn');
-    const campos = ['dataCir', 'cirurgia', 'cirTipo', 'convertida', 'asa', 'urgente', 'principal', 'pcs', 'abordagem', 'anastomose', 'anastTecnica', 'anastConfig', 'estoma', 'duracao', 'dataAlta', 'compSem', 'compOutras', 'clavien', 'reops', ...COMPLICACOES.map((c) => c.key)];
+    if (f.compDeiscencia && !f.deiscenciaGrau) return toast('Indica o grau da deiscência (ISREC A, B ou C).', 'warn');
+    if (f.reinternamento30 === 'Sim' && !f.reinternamentoData) return toast('Indica a data do reinternamento.', 'warn');
+    if (f.estomaEncerramento && f.estomaEncerramento < f.dataCir) return toast('A data de encerramento do estoma é anterior à cirurgia.', 'warn');
+    const campos = ['dataCir', 'cirurgia', 'cirTipo', 'convertida', 'asa', 'urgente', 'principal', 'pcs', 'abordagem', 'anastomose', 'anastTecnica', 'anastConfig', 'estoma', 'duracao', 'dataAlta', 'compSem', 'compOutras', 'clavien', 'reops', ...COMPLICACOES.map((c) => c.key),
+      'deiscenciaGrau', 'deiscenciaData', 'perfuracao', 'transfusao', 'transfusaoUnidades', 'reinternamento30', 'reinternamentoData', 'reinternamentoMotivo', 'estomaEncerramento', 'estomaDefinitivo'];
+    if (!f.compDeiscencia) { f.deiscenciaGrau = ''; f.deiscenciaData = ''; }
     const patch = {};
     for (const k of campos) if (JSON.stringify(f[k] ?? '') !== JSON.stringify(o[k] ?? '')) patch[k] = f[k];
     if (semAnast) { if (o.anastTecnica) patch.anastTecnica = ''; if (o.anastConfig) patch.anastConfig = ''; }
@@ -94,6 +100,7 @@ export function CirurgiaDialog({ close, id }) {
     close(true);
   };
   const internamento = f.dataAlta && f.dataCir ? diffDays(f.dataCir, f.dataAlta) : null;
+  const estInfo = D.estomaInfo({ ...o, ...f });
   return html`<${Modal} title="Registo operatório" size="xl" onClose=${() => close(false)} footer=${html`
       <span class="foot-note">${D.registoEmFalta(f).length ? 'Em falta: ' + D.registoEmFalta(f).join(', ') : 'Registo completo.'}</span>
       <${Btn} kind="ghost" onClick=${() => close(false)}>Fechar<//><${Btn} kind="primary" onClick=${save}>Guardar<//>`}>
@@ -116,6 +123,11 @@ export function CirurgiaDialog({ close, id }) {
       <${Field} label="Técnica"><${Seg} small value=${semAnast ? '' : f.anastTecnica} onChange=${s('anastTecnica')} options=${ANAST_TECNICA} /><//>
       <${Field} label="Configuração"><${Select} value=${semAnast ? '' : f.anastConfig} onChange=${s('anastConfig')} options=${ANAST_CONFIG} placeholder="—" disabled=${semAnast} /><//>
       <${Field} label="Estoma"><${Select} value=${f.estoma} onChange=${setEstoma} options=${ESTOMA} placeholder="—" /><//>
+      ${D.estomaTemporario(f) && html`<${Field} label=${f.estoma === 'Colostomia terminal' ? 'Reconstrução do trânsito' : 'Encerramento do estoma'} hint=${estInfo?.fechado && !f.estomaEncerramento ? `Cirurgia de reconstrução registada a ${fmt(estInfo.fechado, 'dmY')}` : 'Data da cirurgia'}><${DateInput} value=${f.estomaEncerramento} onChange=${s('estomaEncerramento')} /><//>
+        <div class="field span-3 checks-inline"><${Check} checked=${!!f.estomaDefinitivo} onChange=${s('estomaDefinitivo')} label="Ficou definitivo (não vai ser encerrado nem reconstruído)" /></div>`}
+      <${Field} label="Perfuração do tumor / peça" className="span-2"><${Seg} small value=${f.perfuracao} onChange=${s('perfuracao')} options=${PERFURACAO.map((x) => ({ value: x, label: x === 'Não' ? 'Não' : x.replace('Perfuração ', '') }))} /><//>
+      <${Field} label="Transfusão (até 30 dias)"><${Seg} small value=${f.transfusao} onChange=${s('transfusao')} options=${['Sim', 'Não']} /><//>
+      ${f.transfusao === 'Sim' ? html`<${Field} label="Unidades de concentrado eritrocitário"><${Input} value=${f.transfusaoUnidades} onInput=${s('transfusaoUnidades')} inputmode="numeric" /><//>` : html`<span></span>`}
     </div>
     <h3 class="form-sec">Complicações</h3>
     <div class="comp-grid">
@@ -127,6 +139,11 @@ export function CirurgiaDialog({ close, id }) {
       <${Field} label="Clavien-Dindo" className="span-2"><${Seg} small value=${f.clavien} onChange=${(v) => setF({ ...f, clavien: v, compSem: v === '0' })} options=${CLAVIEN.map((c) => ({ value: c, label: c === '0' ? 'Nenhuma' : c }))} /><//>
       ${f.clavien === 'V' && html`<${Field} label="Data do óbito"><${DateInput} value=${obito.data} onChange=${(v) => setObito({ ...obito, data: v })} /><//>
         <${Field} label="Causa" className="span-2"><${Select} value=${obito.causa} onChange=${(v) => setObito({ ...obito, causa: v })} options=${CAUSA_OBITO} /><//>`}
+      ${f.compDeiscencia && html`<${Field} label="Grau da deiscência (ISREC)" className="span-3"><${Seg} small value=${f.deiscenciaGrau} onChange=${s('deiscenciaGrau')} options=${ISREC.map((x) => ({ value: x.value, label: x.value }))} /><span class="field-hint">${(ISREC.find((x) => x.value === f.deiscenciaGrau) || {}).label || 'A: sem mudar o tratamento · B: antibiótico/drenagem · C: reoperação'}</span><//>
+        <${Field} label="Data do diagnóstico da deiscência"><${DateInput} value=${f.deiscenciaData} onChange=${s('deiscenciaData')} /><//>`}
+      <${Field} label="Reinternamento até 30 dias após a alta"><${Seg} small value=${f.reinternamento30} onChange=${s('reinternamento30')} options=${['Sim', 'Não']} /><//>
+      ${f.reinternamento30 === 'Sim' && html`<${Field} label="Data do reinternamento"><${DateInput} value=${f.reinternamentoData} onChange=${s('reinternamentoData')} /><//>
+        <${Field} label="Motivo" className="span-2"><${Input} value=${f.reinternamentoMotivo} onInput=${s('reinternamentoMotivo')} placeholder="ex.: desidratação por ileostomia de alto débito" /><//>`}
     </div>
     ${(f.compReintervencao || (f.reops || []).length > 0) && html`<h3 class="form-sec">Reintervenções</h3><${Reops} reops=${f.reops || []} onChange=${s('reops')} />`}
   <//>`;
@@ -145,7 +162,7 @@ export function HistologiaDialog({ close, id }) {
   const recto = loc === 'Recto' || loc === 'Canal anal';
   const save = () => {
     if (f.hGg !== '' && f.hGgPos !== '' && Number(f.hGgPos) > Number(f.hGg)) return toast('Há mais gânglios positivos do que gânglios isolados.', 'warn');
-    const campos = ['hData', 'hTipo', 'hGrau', 'hPrefixo', 'hT', 'hN', 'hM', 'hEstadio', 'hGg', 'hGgPos', 'hEmvi', 'hLvi', 'hPni', 'hR', 'hCrm', 'hMargemDistal', 'hMesos', 'hTrg', 'hMmr', 'hNotas'];
+    const campos = ['hData', 'hTipo', 'hGrau', 'hPrefixo', 'hT', 'hN', 'hM', 'hEstadio', 'hGg', 'hGgPos', 'hEmvi', 'hLvi', 'hPni', 'hR', 'hCrm', 'hMargemDistal', 'hMesos', 'hTrg', 'hMmr', 'hNotas', 'hDepositos', 'hBudding'];
     const patch = { histologiaPronta: true };
     for (const k of campos) if ((f[k] ?? '') !== (o[k] ?? '')) patch[k] = f[k];
     if (!f.hData && !o.hData) patch.hData = today();
@@ -180,6 +197,9 @@ export function HistologiaDialog({ close, id }) {
       <${Field} label="Invasão linfovascular"><${Seg} small value=${f.hLvi} onChange=${s('hLvi')} options=${SIM_NAO} /><//>
       <${Field} label="Invasão perineural"><${Seg} small value=${f.hPni} onChange=${s('hPni')} options=${SIM_NAO} /><//>
       <${Field} label="MMR"><${Select} value=${f.hMmr} onChange=${s('hMmr')} options=${MMR} placeholder="—" /><//>
+      <${Field} label="Depósitos tumorais"><${Seg} small value=${f.hDepositos} onChange=${s('hDepositos')} options=${SIM_NAO} /><//>
+      <${Field} label="Budding tumoral"><${Select} value=${f.hBudding} onChange=${s('hBudding')} options=${BUDDING} placeholder="—" /><//>
+      <span></span><span></span>
       <${Field} label="Margem circunferencial (mm)" hint=${f.hCrm !== '' && D.crmPositiva(f) ? 'CRM positiva (≤ 1 mm)' : recto ? '' : 'Sobretudo no recto'}><${Input} value=${f.hCrm} onInput=${s('hCrm')} inputmode="decimal" /><//>
       <${Field} label="Margem distal (mm)"><${Input} value=${f.hMargemDistal} onInput=${s('hMargemDistal')} inputmode="decimal" /><//>
       <${Field} label=${recto ? 'Qualidade do mesorreto' : 'Qualidade do mesocólon'} className="span-2"><${Seg} small value=${f.hMesos} onChange=${s('hMesos')} options=${MESOS} /><//>

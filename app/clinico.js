@@ -246,3 +246,92 @@ export function lerCirurgia(texto, tipos) {
   const abordagem = /robotic|\brob\b/.test(t) ? 'Robótica' : /laparoscop|\blap\b|\blpc\b/.test(t) ? 'Laparoscópica' : /abert|laparotom/.test(t) ? 'Aberta' : /transanal|perineal|tamis/.test(t) ? 'Transanal / perineal' : '';
   return { cirTipo: tipo, abordagem, convertida: /convertid/.test(t) };
 }
+
+// ── Condição do doente (ficha) ──────────────────────────────────────────────
+export const ECOG = [
+  { value: '0', label: '0 — atividade normal' }, { value: '1', label: '1 — sintomas, mas ambulatório' },
+  { value: '2', label: '2 — acamado < 50 % do dia' }, { value: '3', label: '3 — acamado > 50 % do dia' }, { value: '4', label: '4 — totalmente dependente' }
+];
+export const ANTICOAG = ['Não', 'Antiagregante (1 fármaco)', 'Dupla antiagregação', 'Anticoagulante (varfarina/acenocumarol)', 'Anticoagulante (DOAC)'];
+export const TABAGISMO = ['Nunca fumou', 'Ex-fumador', 'Fumador'];
+export const APRESENTACAO = ['Eletiva', 'Oclusão', 'Oclusão com stent como ponte', 'Perfuração', 'Hemorragia', 'Outra urgente'];
+export const apresentacaoUrgente = (a) => !!a && a !== 'Eletiva';
+export const RAS = ['Não mutado (wild-type)', 'KRAS mutado', 'NRAS mutado', 'Não avaliado'];
+export const BRAF = ['Não mutado', 'BRAF V600E mutado', 'Não avaliado'];
+export const GL_LATERAIS = ['Não', 'Sim, eixo curto < 7 mm', 'Sim, eixo curto ≥ 7 mm'];
+
+// Índice de comorbilidade de Charlson (versão original, com pontos pela idade).
+// O cancro colorretal atual não conta como «tumor».
+export const CHARLSON = [
+  { key: 'enfarte', label: 'Enfarte do miocárdio', p: 1 }, { key: 'icc', label: 'Insuficiência cardíaca', p: 1 },
+  { key: 'dap', label: 'Doença arterial periférica', p: 1 }, { key: 'avc', label: 'Doença cerebrovascular (AVC/AIT)', p: 1 },
+  { key: 'demencia', label: 'Demência', p: 1 }, { key: 'dpoc', label: 'Doença pulmonar crónica', p: 1 },
+  { key: 'conjuntivo', label: 'Doença do tecido conjuntivo', p: 1 }, { key: 'ulcera', label: 'Úlcera péptica', p: 1 },
+  { key: 'figadoLigeira', label: 'Doença hepática ligeira', p: 1, grupo: 'figado' }, { key: 'diabetes', label: 'Diabetes sem lesão de órgão-alvo', p: 1, grupo: 'diabetes' },
+  { key: 'hemiplegia', label: 'Hemiplegia', p: 2 }, { key: 'renal', label: 'Doença renal moderada a grave', p: 2 },
+  { key: 'diabetesLesao', label: 'Diabetes com lesão de órgão-alvo', p: 2, grupo: 'diabetes' }, { key: 'tumor', label: 'Outro tumor (últimos 5 anos)', p: 2, grupo: 'tumor' },
+  { key: 'leucemia', label: 'Leucemia', p: 2 }, { key: 'linfoma', label: 'Linfoma', p: 2 },
+  { key: 'figadoGrave', label: 'Doença hepática moderada a grave', p: 3, grupo: 'figado' },
+  { key: 'tumorMet', label: 'Outro tumor sólido metastizado', p: 6, grupo: 'tumor' }, { key: 'sida', label: 'SIDA', p: 6 }
+];
+export function charlsonScore(chaves = [], idade = null) {
+  const sel = CHARLSON.filter((c) => chaves.includes(c.key));
+  const porGrupo = {};
+  let total = 0;
+  for (const c of sel) {
+    if (c.grupo) porGrupo[c.grupo] = Math.max(porGrupo[c.grupo] || 0, c.p);
+    else total += c.p;
+  }
+  total += Object.values(porGrupo).reduce((a, b) => a + b, 0);
+  const i = Number(idade);
+  const idadePts = !i ? 0 : i >= 80 ? 4 : i >= 70 ? 3 : i >= 60 ? 2 : i >= 50 ? 1 : 0;
+  return { comorbilidades: total, ajustado: total + idadePts, idadePts };
+}
+
+export function imc(peso, altura) {
+  const p = Number(String(peso || '').replace(',', '.')), a = Number(String(altura || '').replace(',', '.'));
+  if (!p || !a) return null;
+  const m = a > 3 ? a / 100 : a;
+  return Math.round((p / (m * m)) * 10) / 10;
+}
+export const classeImc = (v) => (v === null ? '' : v < 18.5 ? 'baixo peso' : v < 25 ? 'normal' : v < 30 ? 'excesso de peso' : v < 35 ? 'obesidade grau I' : v < 40 ? 'obesidade grau II' : 'obesidade grau III');
+
+// ── Cirurgia ────────────────────────────────────────────────────────────────
+export const ISREC = [
+  { value: 'A', label: 'A — sem alteração do tratamento' },
+  { value: 'B', label: 'B — tratamento ativo sem reoperação (antibiótico, drenagem)' },
+  { value: 'C', label: 'C — reoperação' }
+];
+export const PERFURACAO = ['Não', 'Perfuração do tumor', 'Perfuração da peça (fora do tumor)'];
+export const ESTOMA_PROTECAO = ['Ileostomia de proteção', 'Colostomia de proteção'];
+export const RECONSTRUCAO = ['Encerramento de ileostomia', 'Encerramento de colostomia', 'Reconstrução do trânsito após Hartmann'];
+
+// ── Histologia ──────────────────────────────────────────────────────────────
+export const BUDDING = ['Bd1 (baixo)', 'Bd2 (intermédio)', 'Bd3 (alto)'];
+
+// ── Neoadjuvância ───────────────────────────────────────────────────────────
+export const CUMPRIMENTO = ['Completa como planeado', 'Completa com redução de dose ou atraso', 'Interrompida'];
+export const TOXICIDADE = ['Sem toxicidade relevante', 'Grau 1–2', 'Grau 3', 'Grau 4', 'Grau 5 (óbito)'];
+
+// ── Follow-up ───────────────────────────────────────────────────────────────
+export const WW_RESGATE = ['Cirurgia de resgate (TME ou AAP)', 'Excisão local', 'Quimioterapia e/ou radioterapia', 'Sem tratamento ativo'];
+export const TRAT_RECIDIVA = ['Cirurgia com intenção curativa', 'Ablação ou radioterapia local', 'Quimioterapia (± cirurgia depois)', 'Quimioterapia paliativa', 'Cuidados de suporte', 'Outro'];
+
+// Low Anterior Resection Syndrome score (Emmertsen & Laurberg, 2012). 0–20 sem LARS; 21–29 LARS minor; 30–42 LARS major.
+export const LARS = [
+  { key: 'gases', pergunta: 'Já teve perda involuntária de gases?', opcoes: [['Não, nunca', 0], ['Sim, menos de 1 vez por semana', 4], ['Sim, pelo menos 1 vez por semana', 7]] },
+  { key: 'liquidas', pergunta: 'Já teve perda involuntária de fezes líquidas?', opcoes: [['Não, nunca', 0], ['Sim, menos de 1 vez por semana', 3], ['Sim, pelo menos 1 vez por semana', 3]] },
+  { key: 'frequencia', pergunta: 'Quantas vezes evacua por dia?', opcoes: [['Mais de 7 vezes por dia (24 h)', 4], ['4 a 7 vezes por dia', 2], ['1 a 3 vezes por dia', 0], ['Menos de 1 vez por dia', 5]] },
+  { key: 'fracionamento', pergunta: 'Tem de voltar a evacuar menos de 1 hora depois da última vez?', opcoes: [['Não, nunca', 0], ['Sim, menos de 1 vez por semana', 9], ['Sim, pelo menos 1 vez por semana', 11]] },
+  { key: 'urgencia', pergunta: 'Tem uma vontade tão urgente de evacuar que precisa de correr para a casa de banho?', opcoes: [['Não, nunca', 0], ['Sim, menos de 1 vez por semana', 11], ['Sim, pelo menos 1 vez por semana', 16]] }
+];
+export function larsPontos(resp = {}) {
+  let total = 0;
+  for (const q of LARS) {
+    const i = resp[q.key];
+    if (i === undefined || i === null || i === '') return null;
+    total += q.opcoes[Number(i)]?.[1] ?? 0;
+  }
+  return total;
+}
+export const larsCategoria = (s) => (s === null || s === undefined || s === '' ? '' : Number(s) <= 20 ? 'Sem LARS' : Number(s) <= 29 ? 'LARS minor' : 'LARS major');

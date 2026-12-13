@@ -2,7 +2,7 @@
 import { list, get, insert, update, remove, config } from './store.js';
 import { today, addDays, diffDays, nextWeekday, weekdayOfWeekAfter, fmt, ageFromBirth } from './dates.js';
 import { EXAMES_PADRAO, EXAMES_REEST } from './defaults.js';
-import { estadioTNM, COMPLICACOES, CLAVIEN_LABEL, pcsTexto, compDiagnostico, abordagemTexto, abordagemDe, lerDiagnostico, lerCirurgia } from './clinico.js';
+import { estadioTNM, COMPLICACOES, CLAVIEN_LABEL, pcsTexto, compDiagnostico, abordagemTexto, abordagemDe, lerDiagnostico, lerCirurgia, imc, charlsonScore, ESTOMA_PROTECAO, RECONSTRUCAO } from './clinico.js';
 
 export const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -147,6 +147,14 @@ export function aplicarDecisao(rgo, { decisao, intuito, notas, tarefa, tipoNeoad
   } else if (acao === 'neoadj') {
     insert('neoadj', novaNeoadj({ processo: rgo.processo, nome: rgo.nome, diagnostico: rgo.diagnostico, dataDecisao: rgo.dataGrupo, tipo: tipoNeoadj || '', rgoId: rgo.id }));
     update('rgo', rgo.id, { decisao, intuito, notas, status: 'Realizado', historico, discussoes });
+  } else if (acao === 'watchwait') {
+    // Resposta clínica completa sem cirurgia: vigilância ativa (watch & wait) no follow-up.
+    const fu = garantirFollowup(rgo.processo, rgo.nome, { diagnostico: rgo.diagnostico, rgoId: rgo.id });
+    const f = get('followup', fu.id);
+    update('followup', fu.id, { ww: true, wwInicio: f.wwInicio || rgo.dataGrupo || today(), adjuvancia: f.adjuvancia || 'Não indicada', ativo: true, proximaConsulta: f.proximaConsulta || addDays(rgo.dataGrupo || today(), 90) });
+    update('rgo', rgo.id, { decisao, intuito, notas, status: 'Realizado', historico, discussoes });
+    for (const n of list('neoadj', (x) => x.processo === rgo.processo && !x.dataGrupo)) update('neoadj', n.id, { dataGrupo: rgo.dataGrupo || today() });
+    result.followupId = fu.id;
   } else if (acao === 'followup' || acao === 'oncologia') {
     // Depois da cirurgia (ou em vigilância): passa a follow-up; com Oncologia fica a adjuvância proposta.
     const op = operadoIndice(rgo.processo);
@@ -177,7 +185,7 @@ export function aplicarDecisao(rgo, { decisao, intuito, notas, tarefa, tipoNeoad
   } else {
     update('rgo', rgo.id, { decisao, intuito, notas, status: 'Realizado', historico, discussoes });
   }
-  if (est && ['lista', 'neoadj', 'concluir', 'followup', 'oncologia'].includes(acao) && est.estado !== 'Concluído') update('estudo', est.id, { estado: 'Concluído', motivoSaida: decisao });
+  if (est && ['lista', 'neoadj', 'concluir', 'followup', 'oncologia', 'watchwait'].includes(acao) && est.estado !== 'Concluído') update('estudo', est.id, { estado: 'Concluído', motivoSaida: decisao });
   return result;
 }
 
@@ -262,6 +270,16 @@ export function neoadjParaRgo(neoId, dataGrupo) {
   if (!n) return;
   insert('rgo', novoRgo({ processo: n.processo, nome: n.nome, diagnostico: `${n.diagnostico} pós ${n.tipo || 'terapêutica'} neoadjuvante`, tipo: 'Pós-neoadjuvância', dataGrupo }));
   update('neoadj', neoId, { dataGrupo });
+}
+
+// Recidiva, metástases ou recrescimento no follow-up → nova discussão no grupo (tipo «Recidiva»).
+export function recidivaParaRgo(fuId, dataGrupo = '') {
+  const f = get('followup', fuId);
+  if (!f) return null;
+  const ev = [f.recidivaLocal && `recidiva local (${fmt(f.dataRecidivaLocal, 'my')})`, f.metastases && `metástases${(f.localMetastases || []).length ? ' ' + f.localMetastases.join(', ').toLowerCase() : ''} (${fmt(f.dataMetastases, 'my')})`,
+    f.wwRecrescimento && `recrescimento em watch & wait (${fmt(f.wwRecrescimentoData, 'my')})`].filter(Boolean).join('; ');
+  const base = f.diagnostico || dxDe(doenteDe(f.processo) || {}).dxTipo || f.cirurgia || '';
+  return insert('rgo', novoRgo({ processo: f.processo, nome: f.nome, diagnostico: [base, ev].filter(Boolean).join(' — '), tipo: 'Recidiva', dataGrupo }));
 }
 
 export function novoRgo(p) {
@@ -512,7 +530,9 @@ export function doenteDe(processo) {
 export function novaFicha(p = {}) {
   return {
     processo: '', nome: '', genero: '', dataNasc: '', idadeManual: '', dataDiagnostico: '', dataPrimeiraConsulta: '',
-    localizacao: '', segmento: '', cid10: '', distanciaMA: '', cT: '', cN: '', cM: '', mrf: '', mrEmvi: '', notas: '', ...p
+    localizacao: '', segmento: '', cid10: '', distanciaMA: '', cT: '', cN: '', cM: '', mrf: '', mrEmvi: '', notas: '',
+    peso: '', altura: '', ecog: '', charlson: [], charlsonNenhuma: false, anticoag: '', tabagismo: '', apresentacao: '',
+    ceaDx: '', ceaDxData: '', ras: '', braf: '', glLaterais: '', ...p
   };
 }
 
@@ -575,7 +595,7 @@ export function novaNeoadj(p = {}) {
     processo: '', nome: '', diagnostico: '', dataDecisao: '', tipo: '', rgoId: '', notas: '',
     rt: false, rtTipo: '', rtDose: '', rtFracoes: '', rtInicio: '', rtFim: '',
     qt: false, qtEsquema: '', qtCiclos: '', qtInicio: '', qtFim: '',
-    dataInicio: '', dataFim: '', dataGrupo: '', reestId: '', ...p
+    dataInicio: '', dataFim: '', dataGrupo: '', reestId: '', cumprimento: '', toxicidade: '', ...p
   };
 }
 
@@ -673,7 +693,10 @@ export function novoFollowup(p = {}) {
     processo: '', nome: '', operadoId: '', dataCir: '', cirurgia: '', diagnostico: '', status: 'Vivo sem doença',
     dataUltimaConsulta: '', proximaConsulta: '', recidivaLocal: false, dataRecidivaLocal: '', metastases: false, dataMetastases: '', localMetastases: [],
     dataObito: '', causaObito: '', adjuvancia: '', adjEsquema: '', adjInicio: '', adjFim: '', dataConsultaOncologia: '', dataDecisaoAdj: '',
-    estadioManual: '', cea: '', notas: '', rgoId: '', ativo: true, ...p
+    estadioManual: '', cea: '', notas: '', rgoId: '', ativo: true,
+    recidivaTratamento: '', segundoPrimario: false, segundoPrimarioData: '', segundoPrimarioLocal: '',
+    larsScore: '', larsData: '', larsRespostas: {},
+    ww: false, wwInicio: '', wwRecrescimento: false, wwRecrescimentoData: '', wwResgate: '', wwResgateData: '', ...p
   };
 }
 
@@ -697,6 +720,7 @@ export function statusSugerido(f) {
   if (f.dataObito) return 'Falecido';
   if (f.status === 'Perdido para follow-up') return f.status;
   if (f.recidivaLocal || f.metastases) return 'Vivo com doença';
+  if (f.ww && f.wwRecrescimento && !f.wwResgate) return 'Vivo com doença';
   return f.status === 'Falecido' ? 'Vivo sem doença' : f.status || 'Vivo sem doença';
 }
 
@@ -706,8 +730,8 @@ export function fuEmAtraso(f) {
   if (!f.ativo || f.dataObito || f.status === 'Perdido para follow-up') return false;
   const t = today();
   if (f.proximaConsulta) return f.proximaConsulta < t;
-  const ref = f.dataUltimaConsulta || f.dataCir;
-  return !!ref && mesesEntre(ref, t) > (Number(config().followup?.alertaMeses) || 6);
+  const ref = f.dataUltimaConsulta || f.dataCir || f.wwInicio;
+  return !!ref && mesesEntre(ref, t) > (f.ww && !f.wwRecrescimento ? 4 : (Number(config().followup?.alertaMeses) || 6));
 }
 
 export const followupAtivos = () => list('followup', (f) => f.ativo && !f.dataObito && f.status !== 'Perdido para follow-up');
@@ -786,4 +810,47 @@ export function prontoParaBloco(e) {
   if (!e.dataLIC || e.estadoLIC === 'Sem LIC') faltam.push('LIC');
   if (!e.consentimento) faltam.push('consentimento');
   return { pronto: !faltam.length, faltam };
+}
+
+// ── Condição do doente, estomas e watch & wait ──────────────────────────────
+export function idadeAoDiagnostico(processo) {
+  const d = doenteDe(processo);
+  if (d?.dataNasc && d?.dataDiagnostico) return ageFromBirth(d.dataNasc, d.dataDiagnostico);
+  const i = idadeDe(processo);
+  return i ? Number(i) : null;
+}
+export function imcDe(processo) {
+  const d = doenteDe(processo);
+  return d ? imc(d.peso, d.altura) : null;
+}
+export function charlsonDe(processo) {
+  const d = doenteDe(processo);
+  if (!d || (!(d.charlson || []).length && !d.charlsonNenhuma)) return null;
+  return charlsonScore(d.charlson || [], idadeAoDiagnostico(processo));
+}
+
+// Estoma temporário: de proteção, ou colostomia terminal de uma operação de Hartmann (à espera de reconstrução).
+export const estomaTemporario = (o) => !!o && (ESTOMA_PROTECAO.includes(o.estoma) || (o.estoma === 'Colostomia terminal' && cirDe(o).cirTipo === 'Operação de Hartmann'));
+
+// Quando foi encerrado (campo próprio ou cirurgia de reconstrução registada depois).
+export function estomaInfo(o) {
+  if (!estomaTemporario(o)) return null;
+  const recon = list('operados', (x) => x.processo === o.processo && x.id !== o.id && x.dataCir > o.dataCir && RECONSTRUCAO.includes(cirDe(x).cirTipo)).sort((a, b) => a.dataCir.localeCompare(b.dataCir))[0];
+  const fechado = o.estomaEncerramento || recon?.dataCir || '';
+  return { fechado, definitivo: !!o.estomaDefinitivo, dias: fechado ? diffDays(o.dataCir, fechado) : null, aberto: !fechado && !o.estomaDefinitivo, diasAberto: fechado ? null : diffDays(o.dataCir, today()) };
+}
+
+export function wwEmAtraso(f) {
+  if (!f.ww || f.wwRecrescimento || f.dataObito) return false;
+  const t = today();
+  if (f.proximaConsulta) return f.proximaConsulta < t;
+  return diffDays(f.dataUltimaConsulta || f.wwInicio || t, t) > 120;
+}
+
+// Precisa de ser rediscutido: recidiva ou metástases sem reunião de grupo depois dessa data.
+export function recidivaSemGrupo(f) {
+  const d = [f.recidivaLocal && f.dataRecidivaLocal, f.metastases && f.dataMetastases, f.wwRecrescimento && f.wwRecrescimentoData].filter(Boolean).sort().pop();
+  if (!d || f.dataObito) return false;
+  const grupoDepois = discussoesDe(f.processo).some((x) => x.data >= d) || list('rgo', (r) => r.processo === f.processo && r.status === 'Espera').length > 0;
+  return !grupoDepois;
 }

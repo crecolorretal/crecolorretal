@@ -51,6 +51,7 @@ function OperadoRow({ o }) {
   const falta = D.registoEmFalta(o);
   const comps = COMPLICACOES.filter((c) => o[c.key]);
   const internamento = o.dataAlta ? diffDays(o.dataCir, o.dataAlta) : null;
+  const est = D.estomaInfo(o);
   return html`<li class=${'row' + (falta.length ? ' row-warn' : '')} key=${o.id}>
     <div class="row-main">
       <${Pt} processo=${o.processo} nome=${o.nome} sub=${D.subDoente(o.processo, o.idade)} />
@@ -59,13 +60,15 @@ function OperadoRow({ o }) {
         ${o.asa && html`<${Chip}>ASA ${o.asa}<//>`}
         ${abordagemTexto(o) && html`<${Chip} tone=${abordagemDe(o).convertida ? 'warn' : 'neutral'}>${abordagemTexto(o).toLowerCase()}<//>`}
         ${o.anastomose && o.anastomose !== 'Sem anastomose' && html`<${Chip}>anastomose ${o.anastomose.toLowerCase()}${o.anastTecnica ? ' ' + o.anastTecnica.toLowerCase() : ''}<//>`}
-        ${o.estoma && o.estoma !== 'Nenhum' && html`<${Chip}>${o.estoma.toLowerCase()}<//>`}
+        ${o.estoma && o.estoma !== 'Nenhum' && html`<${Chip} tone=${est && est.aberto && est.diasAberto > 180 ? 'warn' : 'neutral'}>${o.estoma.toLowerCase()}${est ? (est.fechado ? ' · encerrado ' + fmt(est.fechado, 'my') : est.definitivo ? ' · definitivo' : ' · aberto há ' + Math.floor(est.diasAberto / 30.44) + ' meses') : ''}<//>`}
         ${o.duracao && html`<span class="muted small">${o.duracao} min</span>`}
         ${internamento !== null && html`<span class="muted small">· ${internamento} dias internado</span>`}
       </div>
       <div class="row-meta">
         <${ClavienChip} o=${o} />
-        ${comps.map((c) => html`<${Chip} tone="risk">${c.curto.toLowerCase()}<//>`)}
+        ${comps.map((c) => html`<${Chip} tone="risk">${c.curto.toLowerCase()}${c.key === 'compDeiscencia' && o.deiscenciaGrau ? ' ISREC ' + o.deiscenciaGrau : ''}<//>`)}
+        ${o.reinternamento30 === 'Sim' && html`<${Chip} tone="risk">reinternamento${o.reinternamentoMotivo ? ': ' + o.reinternamentoMotivo.toLowerCase() : ''}<//>`}
+        ${o.transfusao === 'Sim' && html`<${Chip} tone="warn">transfusão${o.transfusaoUnidades ? ' ' + o.transfusaoUnidades + ' U' : ''}<//>`}
         ${o.compOutras && html`<${Chip} tone="warn">${o.compOutras}<//>`}
         ${(o.pcs || []).length > 0 && html`<span class="muted small mono">${pcsTexto(o.pcs)}</span>`}
         ${falta.length > 0 && html`<${Chip} tone="warn">em falta: ${falta.join(', ')}<//>`}

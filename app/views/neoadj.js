@@ -3,7 +3,7 @@ import { list, get, update, remove, choices, config } from '../store.js';
 import { useDB, PageHead, Btn, Pt, Chip, Search, Select, Check, Empty, Icon, toast, PtLinks, InlineText, sendEmail, escapeHtml, confirmDialog, openDialog, Modal, Field, Input, DateInput, go } from '../ui/kit.js';
 import { fmt, today, diffDays } from '../dates.js';
 import * as D from '../domain.js';
-import { RT_TIPO, RT_DOSE, QT_ESQUEMA } from '../clinico.js';
+import { RT_TIPO, RT_DOSE, QT_ESQUEMA, CUMPRIMENTO, TOXICIDADE } from '../clinico.js';
 import { pickRgoDate } from './dialogs.js';
 import { ExcelBtn, exportarNeoadj } from '../listas-excel.js';
 
@@ -26,7 +26,7 @@ export function NeoadjDialog({ close, id }) {
   const save = () => {
     for (const [a, b, nome] of [[f.rtInicio, f.rtFim, 'radioterapia'], [f.qtInicio, f.qtFim, 'quimioterapia']]) if (a && b && b < a) return toast(`A data de fim da ${nome} é anterior à de início.`, 'warn');
     const datas = D.datasNeoadj(f);
-    const campos = ['tipo', 'rt', 'rtTipo', 'rtDose', 'rtFracoes', 'rtInicio', 'rtFim', 'qt', 'qtEsquema', 'qtCiclos', 'qtInicio', 'qtFim', 'notas'];
+    const campos = ['tipo', 'rt', 'rtTipo', 'rtDose', 'rtFracoes', 'rtInicio', 'rtFim', 'qt', 'qtEsquema', 'qtCiclos', 'qtInicio', 'qtFim', 'notas', 'cumprimento', 'toxicidade'];
     const patch = {};
     for (const k of campos) if ((f[k] ?? '') !== (n[k] ?? '')) patch[k] = f[k];
     if (datas.dataInicio !== (n.dataInicio || '')) patch.dataInicio = datas.dataInicio;
@@ -61,7 +61,11 @@ export function NeoadjDialog({ close, id }) {
         <${Field} label="Fim"><${DateInput} value=${f.qtFim} onChange=${s('qtFim')} /><//>
       </div>`}
     </section>
-    <${Field} label="Notas (resposta clínica, toxicidade…)" wide><${Input} value=${f.notas} onInput=${s('notas')} /><//>
+    <div class="form-grid form-grid-4">
+      <${Field} label="Cumprimento do tratamento" className="span-2"><${Select} value=${f.cumprimento} onChange=${s('cumprimento')} options=${CUMPRIMENTO} placeholder="—" /><//>
+      <${Field} label="Toxicidade máxima (CTCAE)" className="span-2"><${Select} value=${f.toxicidade} onChange=${s('toxicidade')} options=${TOXICIDADE} placeholder="—" /><//>
+    </div>
+    <${Field} label="Notas (resposta clínica, tipo de toxicidade…)" wide><${Input} value=${f.notas} onInput=${s('notas')} /><//>
   <//>`;
 }
 
@@ -91,7 +95,9 @@ function Row({ n }) {
       <${Pt} processo=${n.processo} nome=${n.nome} sub=${D.subDoente(n.processo)} />
       <p class="row-dx">${n.diagnostico}</p>
       <div class="row-meta"><span class="muted">decidido no grupo de ${fmt(n.dataDecisao, 'dmy')}</span>${n.tipo && html`<${Chip} tone="info">${n.tipo}<//>`}
-        ${reest && reest.estado === 'Em estudo' && html`<${Chip} tone="warn">em reestadiamento<//>`}${n.dataGrupo && html`<${Chip} tone="ok">grupo pós-neoadjuvância ${fmt(n.dataGrupo, 'dm')}<//>`}</div>
+        ${reest && reest.estado === 'Em estudo' && html`<${Chip} tone="warn">em reestadiamento<//>`}${n.dataGrupo && html`<${Chip} tone="ok">grupo pós-neoadjuvância ${fmt(n.dataGrupo, 'dm')}<//>`}
+        ${n.cumprimento && n.cumprimento !== 'Completa como planeado' && html`<${Chip} tone="warn">${n.cumprimento.toLowerCase()}<//>`}
+        ${['Grau 3', 'Grau 4', 'Grau 5 (óbito)'].includes(n.toxicidade) && html`<${Chip} tone="risk">toxicidade ${n.toxicidade.toLowerCase()}<//>`}</div>
       ${resumo ? html`<p class="neo-resumo">${resumo}</p>` : html`<p class="muted small">Sem detalhes do tratamento. Carrega em «Tratamento» para registar RT/QT, doses e datas.</p>`}
       <${Timeline} n=${n} />
       <${InlineText} value=${n.notas} placeholder="Notas (ex.: resposta clínica, toxicidade)" multiline onCommit=${(v) => update('neoadj', n.id, { notas: v })} />

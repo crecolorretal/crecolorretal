@@ -120,7 +120,7 @@ export function EstatisticaView() {
       <${Btn} kind="primary" icon="download" onClick=${() => openDialog(ExportDialog)}>Base de dados em Excel<//>
     <//>
     <${Tabs} value=${tab} onChange=${setTab} tabs=${[{ value: 'producao', label: 'Produção' }, { value: 'adiamentos', label: 'Adiamentos', n: adiados.length }, { value: 'lista', label: 'Lista de espera' }, { value: 'grupo', label: 'Grupo oncológico' },
-      { value: 'tempos', label: 'Tempos do percurso' }, { value: 'cirurgia', label: 'Morbimortalidade' }, { value: 'sobrevida', label: 'Sobrevida' }]} />
+      { value: 'tempos', label: 'Tempos do percurso' }, { value: 'cirurgia', label: 'Morbimortalidade' }, { value: 'indicadores', label: 'Indicadores' }, { value: 'sobrevida', label: 'Sobrevida' }]} />
     ${tab === 'producao' && html`
       <div class="stats-row">
         <div class="stat"><strong>${operados.length}</strong><span>doentes operados</span></div>
@@ -170,6 +170,7 @@ export function EstatisticaView() {
       </div>`}
     ${tab === 'tempos' && html`<${Tempos} inP=${inP} periodo=${periodo} />`}
     ${tab === 'cirurgia' && html`<${Morbimortalidade} ops=${opsPeriodo} periodo=${periodo} />`}
+    ${tab === 'indicadores' && html`<${Indicadores} ops=${opsPeriodo} inP=${inP} periodo=${periodo} />`}
     ${tab === 'sobrevida' && html`<${Sobrevida} anos=${anos} />`}
   </div>`;
 }
@@ -297,6 +298,61 @@ function Morbimortalidade({ ops, periodo }) {
       </div>
       <div class="pad-x"><${Bars} rows=${ord(h.estadio, ['0', 'I', 'II', 'III', 'IV', '—']).map((x) => ({ ...x, label: x.label === '—' ? 'Sem estádio' : 'Estádio ' + x.label }))} /></div>
     </section>`}`;
+}
+
+// ── Indicadores de qualidade ────────────────────────────────────────────────
+const resultadoTxt = (r) => (r.valor !== undefined ? r.valor : r.de ? pctTxt(r.taxa) : '—');
+const nTxt = (r) => (r.valor !== undefined ? (r.de ? `n = ${r.de}` : '') : r.de ? `${r.n}/${r.de}` : 'sem dados');
+
+function Indicadores({ ops, inP, periodo }) {
+  const linhas = A.tabelaIndicadores(ops, inP);
+  const onc = ops.filter((o) => o.oncologico || o.principal);
+  const to = A.textbookOutcome(onc);
+  const fichas = [...new Set(onc.map((o) => o.processo))].map((p) => D.doenteDe(p)).filter(Boolean);
+  const lars = A.larsResumo();
+  const comAnast = onc.filter((o) => o.compDeiscencia);
+  const pick = (nome) => linhas.find((l) => l.nome === nome) || {};
+  const areas = [...new Set(linhas.map((l) => l.area))];
+  return html`
+    <div class="toolbar"><span class="muted small">Cirurgias oncológicas de ${periodo}. Os indicadores marcados «todos os períodos» não dependem do filtro.</span></div>
+    ${!onc.length ? html`<${Empty} icon="chart" title="Sem cirurgias oncológicas no período" />` : html`
+    <div class="stats-row">
+      <div class="stat"><strong>${resultadoTxt(pick('Textbook outcome'))}</strong><span>textbook outcome (${nTxt(pick('Textbook outcome'))})</span></div>
+      <div class="stat"><strong>${resultadoTxt(pick('Discutidos em grupo antes do 1.º tratamento (eletivos)'))}</strong><span>discutidos em grupo antes do 1.º tratamento (${nTxt(pick('Discutidos em grupo antes do 1.º tratamento (eletivos)'))})</span></div>
+      <div class="stat"><strong>${resultadoTxt(pick('Reinternamento até 30 dias após a alta'))}</strong><span>reinternamento a 30 dias (${nTxt(pick('Reinternamento até 30 dias após a alta'))})</span></div>
+      <div class="stat"><strong>${resultadoTxt(pick('Deiscência ISREC B ou C'))}</strong><span>deiscência ISREC B/C (${nTxt(pick('Deiscência ISREC B ou C'))})</span></div>
+      <div class="stat"><strong>${resultadoTxt(pick('Estoma permanente ao fim de 1 ano'))}</strong><span>estoma permanente a 1 ano (${nTxt(pick('Estoma permanente ao fim de 1 ano'))})</span></div>
+    </div>
+    <section class="panel"><header class="panel-head"><h2>Indicadores de qualidade</h2><span class="muted small">resultado, numerador/denominador e definição</span></header>
+      <div class="table-wrap"><table class="table table-ind">
+        <thead><tr><th>Indicador</th><th class="num">Resultado</th><th class="num">n/N</th><th>Definição</th></tr></thead>
+        ${areas.map((a) => html`<tbody key=${a}><tr class="ind-area"><th colspan="4">${a}</th></tr>
+          ${linhas.filter((l) => l.area === a).map((l) => html`<tr><td>${l.nome}</td><td class="num strong">${resultadoTxt(l)}</td><td class="num muted">${nTxt(l)}</td><td class="muted small">${l.def}</td></tr>`)}</tbody>`)}
+      </table></div>
+      <p class="muted small pad">Indicadores descritivos, sem ajuste para o risco. O denominador conta só os registos com o campo preenchido; a completude está em «Dados em falta».</p>
+    </section>
+    <div class="split split-even">
+      <section class="panel"><header class="panel-head"><h2>Textbook outcome</h2><span class="muted small">${to.avaliaveis} de ${to.total} cirurgias avaliáveis</span></header>
+        <table class="bars to-bars"><tbody>${to.componentes.map((c) => html`<tr>
+          <th>${c.label}</th><td class="bar-cell"><span class="hbar" style=${{ width: (c.taxa || 0) * 100 + '%' }}></span></td><td class="num">${fracCel(c)}</td></tr>`)}
+          <tr class="to-total"><th>Todos os componentes</th><td class="bar-cell"><span class="hbar" style=${{ width: (to.to.taxa || 0) * 100 + '%' }}></span></td><td class="num">${fracCel(to.to)}</td></tr>
+        </tbody></table>
+        <p class="muted small pad">Adaptado de Kolfschoten et al., 2013. Cada barra mostra a proporção de cirurgias que cumpre o componente.</p>
+      </section>
+      <section class="panel"><header class="panel-head"><h2>Deiscência por grau ISREC</h2><span class="muted small">${comAnast.length} deiscências</span></header>
+        <${Bars} rows=${['A', 'B', 'C', ''].map((g) => ({ label: g ? 'Grau ' + g : 'Grau por registar', value: comAnast.filter((o) => (o.deiscenciaGrau || '') === g).length })).filter((x) => x.value)} />
+      </section>
+    </div>
+    <div class="split split-even">
+      <section class="panel"><header class="panel-head"><h2>Apresentação</h2><span class="muted small">doentes operados no período</span></header><${Bars} rows=${countBy(fichas.filter((d) => d.apresentacao), (d) => d.apresentacao)} /></section>
+      <section class="panel"><header class="panel-head"><h2>ECOG</h2></header><${Bars} rows=${countBy(fichas.filter((d) => d.ecog !== '' && d.ecog !== undefined), (d) => 'ECOG ' + d.ecog).sort((a, b) => a.label.localeCompare(b.label))} /></section>
+    </div>
+    <div class="split split-even">
+      <section class="panel"><header class="panel-head"><h2>Função intestinal (LARS)</h2><span class="muted small">${lars.n} doentes · mediana ${lars.mediana.n ? n1(lars.mediana.mediana, 0) : '—'} pontos · todos os períodos</span></header>
+        <${Bars} rows=${['Sem LARS', 'LARS minor', 'LARS major'].map((c) => ({ label: c, value: (lars.cat.find((x) => x.label === c) || {}).value || 0 }))} /></section>
+      <section class="panel"><header class="panel-head"><h2>Neoadjuvância</h2><span class="muted small">tratamentos terminados no período</span></header>
+        <${Bars} rows=${countBy(list('neoadj', (n) => n.dataFim && inP(n.dataFim) && n.cumprimento), (n) => n.cumprimento)} /></section>
+    </div>`}`;
 }
 
 // ── Sobrevida (Kaplan-Meier) ────────────────────────────────────────────────
@@ -463,6 +519,15 @@ export function folhasEstatistica(ctx) {
     ['Meso completo', h.mesos.n, h.mesos.de, pctN(h.mesos)], ['Resposta patológica completa (após neoadjuvância)', h.pcr.n, h.pcr.de, pctN(h.pcr)], ['EMVI positiva', h.emvi.n, h.emvi.de, pctN(h.emvi)],
     ...h.estadio.map((e) => ['Estádio ' + e.label, e.value, h.n, h.n ? Math.round((e.value / h.n) * 1000) / 10 : ''])
   ]));
+  // Indicadores e textbook outcome
+  const ind = A.tabelaIndicadores(base, inP);
+  folhas.push(folha('Indicadores', [C('Área', 'text', (l) => l.area, 14), C('Indicador', 'text', (l) => l.nome, 52), C('Resultado (%)', 'num', (l) => (l.valor !== undefined ? '' : l.de ? Math.round(l.taxa * 1000) / 10 : ''), 11),
+    C('Valor', 'text', (l) => l.valor || '', 18), C('Numerador', 'num', (l) => l.n ?? '', 10), C('Denominador', 'num', (l) => l.de ?? '', 11), C('Definição', 'text', (l) => l.def, 60)], ind));
+  const to = A.textbookOutcome(base);
+  const sim = (v) => (v === null ? '' : v ? 'Sim' : 'Não');
+  folhas.push(folha('Textbook outcome', [C('Data da cirurgia', 'date', (l) => l.o.dataCir), C('Processo', 'text', (l) => l.o.processo, 12), C('Nome', 'text', (l) => l.o.nome, 26), C('Cirurgia', 'text', (l) => l.o.cirurgia, 30),
+    ...A.TO_COMPONENTES.map((k) => C(k.label, 'text', (l) => sim(l.c[k.key]), 12)),
+    C('Textbook outcome', 'text', (l) => (Object.values(l.c).some((v) => v === null) ? 'Dados incompletos' : Object.values(l.c).every(Boolean) ? 'Sim' : 'Não'), 14)], to.linhas));
   // Sobrevida (filtros do separador Sobrevida)
   const origem = lerLocal('sv-origem', 'diagnostico');
   const filtros = { origem, loc: lerLocal('sv-loc', ''), estadio: lerLocal('sv-est', ''), anoDe: lerLocal('sv-de', ''), anoAte: lerLocal('sv-ate', '') };

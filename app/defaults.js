@@ -1,4 +1,4 @@
-import { SEGMENTOS, estadioTNM, PCS_FREQUENTES, compDiagnostico, compCirurgia } from './clinico.js';
+import { SEGMENTOS, estadioTNM, PCS_FREQUENTES, compDiagnostico, compCirurgia, LARS } from './clinico.js';
 
 // Valores iniciais. Tudo isto é editável em Definições dentro da app.
 
@@ -13,12 +13,13 @@ export const ACOES_DECISAO = {
   remarcar: 'Voltar a discutir noutra data',
   estudo: 'Voltar à Consulta (pedir exames)',
   oncologia: 'Consulta de Oncologia + follow-up',
-  followup: 'Passar a follow-up'
+  followup: 'Passar a follow-up',
+  watchwait: 'Watch & wait (vigilância ativa)'
 };
 
 // Itens acrescentados em versões novas: entram nas listas mesmo que já tenham sido editadas em Definições.
 export const NOVOS_ITENS = {
-  decisao: ['Oncologia (adjuvância)', 'Follow-up'],
+  decisao: ['Oncologia (adjuvância)', 'Follow-up', 'Watch & wait'],
   tipoExame: ['Retoscopia / colonoscopia']
 };
 
@@ -58,7 +59,7 @@ export function defaultConfig() {
         'Doença hemorroidária', 'Fístula perianal', 'Fissura anal', 'Abcesso perianal', 'Prolapso rectal', 'Quisto pilonidal', 'Condilomas', 'Hérnia paraestomal', 'Outro'],
       cirurgiaTipo: ['Hemicolectomia direita', 'Hemicolectomia direita alargada', 'Colectomia transversa', 'Hemicolectomia esquerda', 'Sigmoidectomia', 'Colectomia segmentar',
         'Colectomia total', 'Proctocolectomia total', 'Resseção anterior alta do recto', 'Resseção anterior baixa do recto', 'Resseção ultrabaixa com anastomose coloanal',
-        'Amputação abdominoperineal', 'Operação de Hartmann', 'Reconstrução do trânsito após Hartmann', 'Encerramento de ileostomia', 'Ileostomia de derivação',
+        'Amputação abdominoperineal', 'Operação de Hartmann', 'Reconstrução do trânsito após Hartmann', 'Encerramento de ileostomia', 'Encerramento de colostomia', 'Ileostomia de derivação',
         'Colostomia de derivação', 'Excisão local transanal (TAMIS/TEM)', 'Exenteração pélvica', 'Laparoscopia / laparotomia exploradora', 'Correção de hérnia paraestomal',
         'Hemorroidectomia', 'Hemorroidopexia / desarterialização', 'Fistulotomia', 'Colocação de seton', 'Retalho de avanço', 'Esfincterotomia lateral interna',
         'Drenagem de abcesso perianal', 'Exérese de quisto pilonidal', 'Exérese de condilomas', 'Reparação de prolapso rectal', 'Outra'],
@@ -69,7 +70,7 @@ export function defaultConfig() {
       prioridade: ['Normal', 'Prioritário', 'Muito prioritário'],
       estadoLIC: ['Ativa', 'Sem LIC', 'Transferido (vale)', 'Readmitido'],
       tipoRgo: ['1.ª discussão', 'Pós-operatório', 'Remarcação', 'Pós-neoadjuvância', 'Recidiva', 'Outro'],
-      decisao: ['Cirurgia', 'Neoadjuvância', 'Exames', 'Remarcar', 'Oncologia (adjuvância)', 'Follow-up', 'QT paliativa', 'Vigilância', 'Cuidados paliativos', 'Outra'],
+      decisao: ['Cirurgia', 'Neoadjuvância', 'Exames', 'Remarcar', 'Oncologia (adjuvância)', 'Follow-up', 'Watch & wait', 'QT paliativa', 'Vigilância', 'Cuidados paliativos', 'Outra'],
       intuito: ['Curativo', 'Paliativo', 'Neoadjuvante', 'Adjuvante'],
       tipoNeoadj: ['TNT', 'QRT longa', 'RT curta', 'QT'],
       presencial: ['Presencial', 'Não presencial'],
@@ -88,7 +89,8 @@ export function defaultConfig() {
       'Remarcar': 'remarcar',
       'Oncologia (adjuvância)': 'oncologia',
       'Follow-up': 'followup',
-      'Vigilância': 'followup'
+      'Vigilância': 'followup',
+      'Watch & wait': 'watchwait'
     },
     intuitoNeoadj: 'Neoadjuvante',
     links: [
@@ -279,8 +281,13 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
     'Sigmoide': ['Sigmoidectomia', 'N', 'Colorretal']
   };
   const N = 42;
+  const seeded = (txt) => { let h = 2166136261; for (const ch of String(txt)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); let x = (h >>> 0) || 1; return () => (x = (x * 16807) % 2147483647) / 2147483647; };
   for (let i = 0; i < N; i++) {
     const processo = proc(), nm = nome();
+    const rx = seeded(processo);
+    const cx = (p) => rx() < p;
+    const bx = (a, b) => a + Math.floor(rx() * (b - a + 1));
+    const px = (a) => a[Math.floor(rx() * a.length)];
     const loc = i % 11 === 10 ? 'Canal anal' : chance(0.42) ? 'Recto' : 'Cólon';
     const segs = loc === 'Cólon' ? Object.keys(PROC_COLON) : loc === 'Recto' ? ['Junção rectossigmoideia', 'Recto superior', 'Recto médio', 'Recto inferior'] : ['Canal anal'];
     const seg = pick(segs);
@@ -307,6 +314,21 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
       distanciaMA: dist, cT: 'c' + (T === 'T4b' ? 'T4b' : T), cN: Nn === 'N0' ? 'cN0' : /N2/.test(Nn) ? 'cN2' : 'cN1', cM: M === 'M0' ? 'cM0' : 'cM1a',
       mrf: loc === 'Recto' ? (T.startsWith('T4') ? 'Invadida' : chance(0.3) ? 'Ameaçada (≤ 1 mm)' : 'Livre') : '', mrEmvi: loc === 'Recto' ? (chance(0.25) ? 'Sim' : 'Não') : '', notas: ''
     });
+    // condição do doente (com algumas falhas de propósito, para o painel «Dados em falta» ter conteúdo)
+    const ficha = out.doentes[out.doentes.length - 1];
+    const alt = genero === 'F' ? bx(150, 170) : bx(162, 186);
+    const imcAlvo = 21 + rx() * 11;
+    const charl = [];
+    for (const [k, p] of [['diabetes', 0.18], ['dpoc', 0.1], ['enfarte', 0.07], ['icc', 0.05], ['dap', 0.05], ['renal', 0.05], ['avc', 0.04], ['tumor', 0.04]]) if (cx(p)) charl.push(k);
+    Object.assign(ficha, {
+      peso: cx(0.9) ? String(Math.round(imcAlvo * (alt / 100) ** 2)) : '', altura: String(alt), ecog: cx(0.92) ? px(['0', '0', '0', '1', '1', '2']) : '',
+      charlson: charl, charlsonNenhuma: !charl.length && cx(0.9), anticoag: px(['Não', 'Não', 'Não', 'Não', 'Antiagregante (1 fármaco)', 'Anticoagulante (DOAC)']),
+      tabagismo: px(['Nunca fumou', 'Nunca fumou', 'Ex-fumador', 'Fumador']), apresentacao: cx(0.9) ? 'Eletiva' : loc === 'Cólon' ? px(['Oclusão', 'Oclusão com stent como ponte', 'Perfuração']) : 'Oclusão',
+      ceaDx: cx(0.88) ? (M !== 'M0' || cx(0.3) ? (5 + rx() * 40).toFixed(1) : (0.8 + rx() * 4).toFixed(1)) : '', ceaDxData: addDays(consulta, bx(1, 5)),
+      ras: M !== 'M0' ? px(['Não mutado (wild-type)', 'KRAS mutado', 'KRAS mutado', 'NRAS mutado']) : '', braf: M !== 'M0' ? px(['Não mutado', 'Não mutado', 'BRAF V600E mutado']) : '',
+      glLaterais: loc === 'Recto' ? (cx(0.85) ? 'Não' : px(['Sim, eixo curto < 7 mm', 'Sim, eixo curto ≥ 7 mm'])) : ''
+    });
+    if (!ficha.ceaDx) ficha.ceaDxData = '';
     const eid = uid();
     out.estudo.push({ id: eid, fase: 'inicial', processo, nome: nm, idade: String(idade), dataConsulta: consulta, motivo: pick(['Rectorragias', 'Anemia ferropénica', 'PSOF positiva (rastreio)', 'Alteração do trânsito intestinal', 'Lesão em colonoscopia']), origem: pick(['Rastreio (PSOF)', 'Centro de saúde', 'Gastrenterologia', 'Consulta externa']), medicoId: '', tipoPatologia: loc, suspeita: dxTxt, ...dxCampos, notas: '', alerta: '', estado: 'Concluído', rgoId: '', motivoSaida: neo ? 'Neoadjuvância' : 'Cirurgia', dataGrupo: grupo1 });
     const exs = [['Colonoscopia (com biópsias)', diag], ['Revisão de lâminas', addDays(consulta, between(2, 8))], ['TC TAP', addDays(estad, -between(0, 6))], ['Análises e marcadores (CEA)', addDays(consulta, between(1, 5))]];
@@ -325,6 +347,8 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
       else Object.assign(rec, { tipo: 'QRT longa', rt: true, rtTipo: 'Longa (QRT, 50,4 Gy em 28 fr.)', rtDose: '50.4', rtFracoes: '28', rtInicio: ini, rtFim: addDays(ini, 38), qt: true, qtEsquema: 'Capecitabina (concomitante)', qtCiclos: '', qtInicio: ini, qtFim: addDays(ini, 38) });
       rec.dataInicio = ini;
       rec.dataFim = rec.qtFim > rec.rtFim ? rec.qtFim : rec.rtFim;
+      rec.cumprimento = px(['Completa como planeado', 'Completa como planeado', 'Completa como planeado', 'Completa com redução de dose ou atraso', 'Interrompida']);
+      rec.toxicidade = px(['Sem toxicidade relevante', 'Grau 1–2', 'Grau 1–2', 'Grau 1–2', 'Grau 3']);
       const reestIni = addDays(rec.dataFim, tnt ? between(21, 35) : between(49, 63));
       const reestFim = addDays(reestIni, between(5, 14));
       const grupoNeo = addDays(reestFim, between(2, 8));
@@ -377,6 +401,20 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
     else if (r < 0.295) { op.compOutras = 'Falência multiorgânica'; clav = 'V'; obitoPosOp = addDays(cir, between(6, 25)); }
     op.compSem = clav === '0'; op.clavien = clav; op.reops = reops;
     op.dataAlta = obitoPosOp ? '' : addDays(cir, ({ '0': between(3, 7), I: between(5, 8), II: between(6, 11), IIIa: between(9, 16), IIIb: between(12, 24) })[clav] || 7);
+    if (op.compDeiscencia) Object.assign(op, { deiscenciaGrau: op.compReintervencao ? 'C' : 'B', deiscenciaData: addDays(cir, bx(3, 8)) });
+    op.transfusao = clav === 'IIIb' || clav === 'V' || cx(0.06) ? 'Sim' : 'Não';
+    if (op.transfusao === 'Sim') op.transfusaoUnidades = String(bx(1, 4));
+    op.perfuracao = cx(0.03) ? 'Perfuração da peça (fora do tumor)' : 'Não';
+    if (op.dataAlta) {
+      op.reinternamento30 = cx(0.92) ? (cx(0.09) ? 'Sim' : 'Não') : '';
+      if (op.reinternamento30 === 'Sim') Object.assign(op, { reinternamentoData: addDays(op.dataAlta, bx(2, 20)), reinternamentoMotivo: px(['Desidratação por ileostomia de alto débito', 'Coleção pélvica', 'Infeção da ferida', 'Íleo / suboclusão']) });
+    }
+    if (estoma === 'Ileostomia de proteção' && !obitoPosOp) {
+      const q = rx();
+      if (q < 0.78) op.estomaEncerramento = addDays(cir, bx(70, 210));
+      else if (q < 0.88) op.estomaDefinitivo = true;
+      if (op.estomaEncerramento > addDays(td, -5)) op.estomaEncerramento = '';
+    }
     // histologia (resposta à neoadjuvância: desce o T/N)
     let pT = T, pN = Nn;
     if (neo) { const resp = rnd(); if (resp < 0.15) { pT = 'T0'; pN = 'N0'; } else if (resp < 0.6) { pT = pick(['T1', 'T2', 'T2', 'T3']); pN = chance(0.7) ? 'N0' : 'N1a'; } }
@@ -389,6 +427,7 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
       hTrg: neo ? (pT === 'T0' ? TRG0 : pick([TRG1, TRG2, TRG2, TRG3])) : '', hMmr: chance(0.85) ? 'pMMR (estável)' : 'dMMR (instável)', hNotas: ''
     });
     if (op.hR === 'R1' && loc !== 'Cólon') op.hCrm = '1';
+    if (pT !== 'T0') Object.assign(op, { hDepositos: cx(0.12) ? 'Sim' : 'Não', hBudding: cx(0.85) ? px(['Bd1 (baixo)', 'Bd1 (baixo)', 'Bd2 (intermédio)', 'Bd3 (alto)']) : '' });
     out.operados.push(op);
     // grupo pós-operatório e follow-up
     const estadio = estadioTNM(pT, pN, M);
@@ -417,6 +456,39 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
     });
     const fu = out.followup[out.followup.length - 1];
     if (fu.adjuvancia === 'Recusada / não fez') { fu.adjInicio = ''; fu.adjFim = ''; }
+    const dEv = fu.dataRecidivaLocal || fu.dataMetastases;
+    if (dEv && cx(0.8) && addDays(dEv, 12) < td) {
+      const dg = addDays(dEv, bx(5, 12));
+      const dec = fu.dataObito && fu.dataObito < addDays(dg, 120) ? 'Cuidados paliativos' : px(['Cirurgia', 'QT paliativa', 'QT paliativa']);
+      out.rgo.push({ id: uid(), processo, nome: nm, tipo: 'Recidiva', diagnostico: `${dxTxt} — ${fu.recidivaLocal ? 'recidiva local' : 'metástases'}`, dataGrupo: dg, presencial: 'Não presencial', pedidoExames: false, exames: {}, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: dec, intuito: dec === 'Cirurgia' ? 'Curativo' : 'Paliativo', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', discussoes: [disc(dg, dec, dec === 'Cirurgia' ? 'Curativo' : 'Paliativo', 'Recidiva')] });
+    }
+    if (fu.recidivaLocal || fu.metastases) fu.recidivaTratamento = cx(0.85) ? (fu.dataObito ? px(['Quimioterapia paliativa', 'Cuidados de suporte']) : px(['Cirurgia com intenção curativa', 'Quimioterapia (± cirurgia depois)', 'Quimioterapia paliativa', 'Ablação ou radioterapia local'])) : '';
+    if (i === 7 && !fu.dataObito) Object.assign(fu, { segundoPrimario: true, segundoPrimarioData: addDays(cir, 540), segundoPrimarioLocal: 'Próstata' });
+    if (loc === 'Recto' && temAnast && !fu.dataObito && cir < addDays(td, -365) && cx(0.8)) {
+      const resp = { gases: bx(0, 2), liquidas: bx(0, 2), frequencia: px([1, 2, 2, 2, 0]), fracionamento: bx(0, 2), urgencia: bx(0, 2) };
+      const pts = LARS.reduce((n, q) => n + q.opcoes[resp[q.key]][1], 0);
+      Object.assign(fu, { larsRespostas: resp, larsScore: pts, larsData: addDays(fu.dataUltimaConsulta, -bx(0, 60)) });
+    }
+  }
+  // Dois doentes em watch & wait após resposta clínica completa à neoadjuvância.
+  for (let k = 0; k < 2; k++) {
+    const processo = proc(), nm = nome();
+    const ini = addDays(td, -(k ? 420 : 260));
+    const fimNeo = addDays(ini, 140);
+    const grupo = addDays(fimNeo, 70);
+    const dx = compDiagnostico('Adenocarcinoma', 'Recto inferior');
+    out.doentes.push({ id: 'p-' + processo, processo, nome: nm, genero: k ? 'F' : 'M', dataNasc: addDays(td, -yrs(k ? 71 : 64)), dataDiagnostico: addDays(ini, -45), dataPrimeiraConsulta: addDays(ini, -38), localizacao: 'Recto', segmento: 'Recto inferior', cid10: 'C20',
+      distanciaMA: k ? '4' : '5', cT: 'cT3', cN: 'cN1', cM: 'cM0', mrf: 'Livre', mrEmvi: 'Não', peso: k ? '64' : '79', altura: k ? '158' : '174', ecog: '0', charlson: k ? ['diabetes'] : [], charlsonNenhuma: !k, anticoag: 'Não',
+      tabagismo: 'Ex-fumador', apresentacao: 'Eletiva', ceaDx: k ? '3.1' : '6.4', ceaDxData: addDays(ini, -36), ras: '', braf: '', glLaterais: 'Não', notas: '' });
+    const rgo1 = uid(), rgo2 = uid(), neoId = uid();
+    out.rgo.push({ id: rgo1, processo, nome: nm, tipo: '1.ª discussão', diagnostico: dx + ' cT3N+', dxTipo: 'Adenocarcinoma', dxLocal: 'Recto inferior', dataGrupo: addDays(ini, -20), presencial: 'Não presencial', pedidoExames: false, exames: {}, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: 'Neoadjuvância', intuito: 'Neoadjuvante', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', discussoes: [disc(addDays(ini, -20), 'Neoadjuvância', 'Neoadjuvante', '1.ª discussão')] });
+    out.neoadj.push({ id: neoId, processo, nome: nm, diagnostico: dx + ' cT3N+', dxTipo: 'Adenocarcinoma', dxLocal: 'Recto inferior', dataDecisao: addDays(ini, -20), rgoId: rgo1, notas: '', tipo: 'TNT', rt: true, rtTipo: 'Longa (QRT, 50,4 Gy em 28 fr.)', rtDose: '50.4', rtFracoes: '28', rtInicio: ini, rtFim: addDays(ini, 38),
+      qt: true, qtEsquema: 'CAPOX', qtCiclos: '6', qtInicio: addDays(ini, 52), qtFim: fimNeo, dataInicio: ini, dataFim: fimNeo, dataGrupo: grupo, reestId: '', cumprimento: 'Completa como planeado', toxicidade: 'Grau 1–2' });
+    out.rgo.push({ id: rgo2, processo, nome: nm, tipo: 'Pós-neoadjuvância', diagnostico: dx + ' após TNT — resposta clínica completa', dataGrupo: grupo, presencial: 'Presencial', pedidoExames: false, exames: {}, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: 'Watch & wait', intuito: '', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', neoadjId: neoId, discussoes: [disc(grupo, 'Watch & wait', '', 'Pós-neoadjuvância')] });
+    const ult = addDays(td, -(k ? 150 : 40));
+    out.followup.push({ id: uid(), processo, nome: nm, operadoId: '', dataCir: '', cirurgia: '', diagnostico: dx, status: 'Vivo sem doença', dataUltimaConsulta: ult, proximaConsulta: addDays(ult, 90),
+      recidivaLocal: false, dataRecidivaLocal: '', metastases: false, dataMetastases: '', localMetastases: [], dataObito: '', causaObito: '', adjuvancia: 'Não indicada', adjEsquema: '', adjInicio: '', adjFim: '', dataConsultaOncologia: '', dataDecisaoAdj: '',
+      cea: '', notas: '', ativo: true, rgoId: rgo2, ww: true, wwInicio: grupo, wwRecrescimento: false, wwRecrescimentoData: '', wwResgate: '', wwResgateData: '', larsRespostas: {}, larsScore: '', larsData: '' });
   }
 }
 const TRG0 = '0 (resposta completa)', TRG1 = '1 (quase completa)', TRG2 = '2 (parcial)', TRG3 = '3 (fraca ou ausente)';

@@ -5,7 +5,7 @@ import { useDB, PageHead, Btn, Search, Seg, Select, Field, Input, TextArea, Date
 import { today, fmt, ageFromBirth, diffDays } from '../dates.js';
 import * as D from '../domain.js';
 import * as A from '../analise.js';
-import { SEGMENTOS, cidDoSegmento, CT_OPC, CN_OPC, CM_OPC, MRF, SIM_NAO, pcsTexto, clavienGrave, abordagemDe } from '../clinico.js';
+import { SEGMENTOS, cidDoSegmento, CT_OPC, CN_OPC, CM_OPC, MRF, SIM_NAO, pcsTexto, clavienGrave, abordagemDe, ECOG, ANTICOAG, TABAGISMO, APRESENTACAO, RAS, BRAF, GL_LATERAIS, CHARLSON, charlsonScore, imc, classeImc, larsCategoria } from '../clinico.js';
 import { ExcelBtn, exportarDoentes } from '../listas-excel.js';
 
 export const LOCS = ['Cólon', 'Recto', 'Canal anal', 'Outra'];
@@ -29,7 +29,39 @@ export function CamposFicha({ p, set, compacto = false }) {
     ${recto && html`<${Field} label="Distância à margem anal (cm)"><${Input} value=${p.distanciaMA} onInput=${s('distanciaMA')} inputmode="decimal" placeholder="ex.: 6" /><//>`}
     <${Field} label="Estadiamento clínico" className=${recto ? 'span-3' : 'span-4'}>
       <span class="tnm-row"><${Select} value=${p.cT} onChange=${s('cT')} options=${CT_OPC} placeholder="cT" /><${Select} value=${p.cN} onChange=${s('cN')} options=${CN_OPC} placeholder="cN" /><${Select} value=${p.cM} onChange=${s('cM')} options=${CM_OPC} placeholder="cM" />
-      ${recto && html`<${Select} value=${p.mrf} onChange=${s('mrf')} options=${MRF} placeholder="MRF (RM)" /><${Select} value=${p.mrEmvi} onChange=${s('mrEmvi')} options=${SIM_NAO.map((x) => ({ value: x, label: 'EMVI na RM: ' + x }))} placeholder="EMVI (RM)" />`}</span><//>
+      ${recto && html`<${Select} value=${p.mrf} onChange=${s('mrf')} options=${MRF} placeholder="MRF (RM)" /><${Select} value=${p.mrEmvi} onChange=${s('mrEmvi')} options=${SIM_NAO.map((x) => ({ value: x, label: 'EMVI na RM: ' + x }))} placeholder="EMVI (RM)" />
+        <${Select} value=${p.glLaterais} onChange=${s('glLaterais')} options=${GL_LATERAIS.map((x) => ({ value: x, label: 'Gânglios laterais: ' + x.toLowerCase() }))} placeholder="Gânglios laterais (RM)" />`}</span><//>
+  </div>`;
+}
+
+// Condição do doente, apresentação e biologia do tumor (ficha e Consulta).
+export function CamposCondicao({ p, set }) {
+  const s = (k) => (v) => set({ ...p, [k]: v });
+  const v = imc(p.peso, p.altura);
+  const idade = p.dataNasc ? ageFromBirth(p.dataNasc, p.dataDiagnostico || undefined) : p.idadeManual;
+  const cc = charlsonScore(p.charlson || [], idade);
+  const togg = (k) => { const a = p.charlson || []; set({ ...p, charlson: a.includes(k) ? a.filter((x) => x !== k) : [...a, k], charlsonNenhuma: false }); };
+  return html`<div class="form-grid form-grid-4">
+    <${Field} label="Peso (kg)"><${Input} value=${p.peso} onInput=${s('peso')} inputmode="decimal" /><//>
+    <${Field} label="Altura (cm)"><${Input} value=${p.altura} onInput=${s('altura')} inputmode="decimal" /><//>
+    <${Field} label="IMC"><span class="input input-static">${v !== null ? `${String(v).replace('.', ',')} kg/m² · ${classeImc(v)}` : '—'}</span><//>
+    <${Field} label="ECOG"><${Select} value=${p.ecog} onChange=${s('ecog')} options=${ECOG} placeholder="—" /><//>
+    <${Field} label="Antiagregação / anticoagulação" className="span-2"><${Select} value=${p.anticoag} onChange=${s('anticoag')} options=${ANTICOAG} placeholder="—" /><//>
+    <${Field} label="Tabagismo"><${Select} value=${p.tabagismo} onChange=${s('tabagismo')} options=${TABAGISMO} placeholder="—" /><//>
+    <${Field} label="Apresentação"><${Select} value=${p.apresentacao} onChange=${s('apresentacao')} options=${APRESENTACAO} placeholder="—" /><//>
+    <${Field} label="CEA ao diagnóstico (ng/mL)"><${Input} value=${p.ceaDx} onInput=${s('ceaDx')} inputmode="decimal" /><//>
+    <${Field} label="Data do CEA"><${DateInput} value=${p.ceaDxData} onChange=${s('ceaDxData')} /><//>
+    <${Field} label="RAS"><${Select} value=${p.ras} onChange=${s('ras')} options=${RAS} placeholder="—" /><//>
+    <${Field} label="BRAF"><${Select} value=${p.braf} onChange=${s('braf')} options=${BRAF} placeholder="—" /><//>
+  </div>
+  <div class="charlson">
+    <div class="charlson-head"><span class="field-label">Comorbilidades (índice de Charlson)</span>
+      <span class="charlson-score">${(p.charlson || []).length || p.charlsonNenhuma ? html`<strong>${cc.ajustado}</strong> pontos com a idade (${cc.comorbilidades} das comorbilidades)` : html`<span class="muted">por preencher</span>`}</span></div>
+    <div class="charlson-grid">
+      <${Check} checked=${!!p.charlsonNenhuma} onChange=${(x) => set({ ...p, charlsonNenhuma: x, charlson: x ? [] : p.charlson })} label="Sem comorbilidades" />
+      ${CHARLSON.map((c) => html`<${Check} checked=${(p.charlson || []).includes(c.key)} onChange=${() => togg(c.key)} label=${`${c.label} (${c.p})`} />`)}
+    </div>
+    <p class="muted small">Não contar o cancro colorretal atual. A idade soma 1 ponto por década a partir dos 50 anos.</p>
   </div>`;
 }
 
@@ -53,6 +85,9 @@ export function eventosDoente(processo) {
     add(o.dataCir, 'Cirurgia', [o.cirurgia, abordagemDe(o).convertida ? 'convertida para aberta' : '', pcsTexto(o.pcs)].filter(Boolean).join(' · '), 'ok');
     if (o.clavien) add(o.dataAlta || o.dataCir, 'Pós-operatório', D.complicacoesResumo(o), clavienGrave(o.clavien) ? 'risk' : '');
     for (const r of o.reops || []) add(r.data, 'Reintervenção', [r.motivo, r.cirurgia, pcsTexto(r.pcs)].filter(Boolean).join(' · '), 'risk');
+    if (o.compDeiscencia && o.deiscenciaData) add(o.deiscenciaData, 'Deiscência anastomótica', o.deiscenciaGrau ? 'ISREC ' + o.deiscenciaGrau : '', 'risk');
+    if (o.reinternamento30 === 'Sim') add(o.reinternamentoData, 'Reinternamento', o.reinternamentoMotivo, 'risk');
+    if (o.estomaEncerramento) add(o.estomaEncerramento, 'Encerramento do estoma', o.estoma, 'ok');
     if (D.temHistologia(o)) add(o.hData || o.dataCir, 'Histologia', D.histologiaResumo(o));
   }
   const fu = D.followupDe(processo);
@@ -63,6 +98,11 @@ export function eventosDoente(processo) {
     add(fu.dataUltimaConsulta, 'Última consulta de follow-up', fu.status);
     if (fu.recidivaLocal) add(fu.dataRecidivaLocal, 'Recidiva local', '', 'risk');
     if (fu.metastases) add(fu.dataMetastases, 'Metástases', (fu.localMetastases || []).join(', '), 'risk');
+    if (fu.recidivaLocal || fu.metastases) add(fu.recidivaTratamento ? (fu.dataMetastases || fu.dataRecidivaLocal) : '', 'Tratamento da recidiva', fu.recidivaTratamento, 'muted');
+    if (fu.ww) add(fu.wwInicio, 'Início do watch & wait', 'resposta clínica completa', 'info');
+    if (fu.wwRecrescimento) add(fu.wwRecrescimentoData, 'Recrescimento tumoral', fu.wwResgate, 'risk');
+    if (fu.segundoPrimario) add(fu.segundoPrimarioData, 'Segundo tumor primário', fu.segundoPrimarioLocal, 'risk');
+    if (fu.larsScore !== '' && fu.larsScore !== undefined) add(fu.larsData, 'LARS score', `${fu.larsScore} · ${larsCategoria(fu.larsScore)}`, 'muted');
     add(fu.dataObito, 'Óbito', fu.causaObito, 'risk');
   }
   return ev.sort((a, b) => a.data.localeCompare(b.data));
@@ -90,6 +130,8 @@ export function FichaDialog({ close, processo, nome }) {
       <${Field} label="Nome" className="span-3"><${Input} value=${p.nome} onInput=${(v) => setP({ ...p, nome: v })} /><//>
     </div>
     <${CamposFicha} p=${p} set=${setP} />
+    <h3 class="form-sec">Condição do doente, apresentação e biologia</h3>
+    <${CamposCondicao} p=${p} set=${setP} />
     <${Field} label="Notas" wide><${TextArea} value=${p.notas} onInput=${(v) => setP({ ...p, notas: v })} rows=${2} /><//>
     ${pc && (pc.cirurgia || pc.fu) && html`<div class="ficha-facts">
       ${pc.estadio && html`<${Chip} tone="info">estádio ${pc.estadio}<//>`}

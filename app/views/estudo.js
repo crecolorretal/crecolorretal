@@ -5,7 +5,7 @@ import { today, fmt, diffDays } from '../dates.js';
 import * as D from '../domain.js';
 import { ESTADOS_EXAME } from '../defaults.js';
 import { pickRgoDate } from './dialogs.js';
-import { CamposFicha } from './doentes.js';
+import { CamposFicha, CamposCondicao } from './doentes.js';
 import { DxPicker, dxInicial } from './padroes.js';
 import { compDiagnostico } from '../clinico.js';
 import { RESPOSTA, MRF, MRTRG } from '../clinico.js';
@@ -190,6 +190,8 @@ function EstudoForm({ close, id, preset = '' }) {
     </div>
     <h3 class="form-sec">Doente e diagnóstico</h3>
     <${CamposFicha} p=${{ ...p, localizacao: ['Cólon', 'Recto', 'Canal anal'].includes(f.tipoPatologia) ? f.tipoPatologia : '' }} set=${(np) => { if (np.segmento !== p.segmento && dx.dxTipo && dx.dxTipo !== 'Outro') setDxTocado(true); setP({ ...np, localizacao: p.localizacao }); }} compacto />
+    ${!reest && html`<details class="sec-details" open=${!p.ecog && !p.peso}><summary>Condição do doente, apresentação e biologia <span class="muted small">(IMC, ECOG, Charlson, anticoagulação, CEA, RAS/BRAF)</span></summary>
+      <${CamposCondicao} p=${p} set=${setP} /></details>`}
     ${reest && html`<h3 class="form-sec">Reestadiamento</h3>
     <div class="form-grid form-grid-4">
       <${Field} label="ycTNM"><span class="tnm-row"><${Select} value=${f.ycT} onChange=${s('ycT')} options=${['ycT0', 'ycT1', 'ycT2', 'ycT3', 'ycT4a', 'ycT4b']} placeholder="ycT" /><${Select} value=${f.ycN} onChange=${s('ycN')} options=${['ycN0', 'ycN1', 'ycN2']} placeholder="ycN" /><${Select} value=${f.ycM} onChange=${s('ycM')} options=${['ycM0', 'ycM1']} placeholder="ycM" /></span><//>

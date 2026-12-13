@@ -185,12 +185,14 @@ export function DecisionDialog({ close, id }) {
       toast('Passou ao Follow-up com adjuvância proposta. O secretariado tem uma tarefa para marcar a consulta de Oncologia.');
     } else if (res.acao === 'followup') {
       toast('Passou ao Follow-up.');
+    } else if (res.acao === 'watchwait') {
+      toast('Passou ao Follow-up em watch & wait, com reavaliação proposta a 3 meses.');
     } else if (res.acao === 'remarcar') {
       const d = await pickRgoDate({ title: 'Voltar a discutir em', nome: `${r.processo} ${r.nome}` });
       if (d) { update('rgo', id, { dataGrupo: d, consultaMarcada: false }); toast(`Remarcado para ${fmt(d, 'wd')}.`); }
     } else toast('Decisão registada.');
   };
-  const hint = { lista: 'Vai inscrever o doente na lista de espera (prioritário, oncológico), com a LIC e o consentimento registados na Consulta.', neoadj: 'Vai acrescentar o doente ao seguimento de neoadjuvância.', remarcar: 'O doente volta a ficar à espera de grupo; escolhes a nova data a seguir.', estudo: 'O doente volta para a Consulta (ou para o Reestadiamento) com estes exames pedidos. Quando estiverem feitos, regressa sozinho à reunião de grupo.', oncologia: 'O doente passa ao Follow-up com a adjuvância «proposta»; fica uma tarefa para o secretariado marcar a consulta de Oncologia.', followup: 'O doente passa ao Follow-up (vigilância em consulta).', concluir: 'A discussão fica fechada.' }[acao];
+  const hint = { lista: 'Vai inscrever o doente na lista de espera (prioritário, oncológico), com a LIC e o consentimento registados na Consulta.', neoadj: 'Vai acrescentar o doente ao seguimento de neoadjuvância.', remarcar: 'O doente volta a ficar à espera de grupo; escolhes a nova data a seguir.', estudo: 'O doente volta para a Consulta (ou para o Reestadiamento) com estes exames pedidos. Quando estiverem feitos, regressa sozinho à reunião de grupo.', oncologia: 'O doente passa ao Follow-up com a adjuvância «proposta»; fica uma tarefa para o secretariado marcar a consulta de Oncologia.', followup: 'O doente passa ao Follow-up (vigilância em consulta).', watchwait: 'Resposta clínica completa: o doente passa ao Follow-up em watch & wait, com reavaliação proposta a 3 meses. Se tiver neoadjuvância em curso na app, fica fechada.', concluir: 'A discussão fica fechada.' }[acao];
   return html`<${Modal} title="Decisão do grupo" size="md" onClose=${() => close(false)} footer=${html`
       <${Btn} kind="ghost" onClick=${() => close(false)}>Cancelar<//>
       <${Btn} kind="primary" onClick=${save}>Registar decisão<//>`}>

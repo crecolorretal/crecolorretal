@@ -2,6 +2,7 @@
 // sobrevida (Kaplan-Meier) e morbimortalidade cirúrgica.
 import { list, get } from './store.js';
 import { today, diffDays } from './dates.js';
+import { imc, larsCategoria, apresentacaoUrgente } from './clinico.js';
 import * as D from './domain.js';
 import { grupoEstadio, clavienGrave, COMPLICACOES, temComplicacao, MINIMAMENTE_INVASIVA } from './clinico.js';
 
@@ -244,4 +245,131 @@ export function porAbordagem(ops) {
     return { abordagem, n: arr.length, conversao: pct(arr.filter((o) => D.cirDe(o).convertida).length, arr.length), complicacoes: m.complicacoes, graves: m.graves,
       deiscencia: m.porTipo.find((c) => c.key === 'compDeiscencia'), reintervencao: m.porTipo.find((c) => c.key === 'compReintervencao'), duracao: m.duracao, internamento: m.internamento, mort30: pct(mort[30].m, mort[30].n) };
   });
+}
+
+// ── Indicadores de qualidade ────────────────────────────────────────────────
+// Textbook outcome (adaptado de Kolfschoten et al., 2013): cirurgia oncológica sem nenhum dos maus resultados abaixo.
+export const TO_COMPONENTES = [
+  { key: 'vivo30', label: 'Vivo aos 30 dias' },
+  { key: 'semGrave', label: 'Sem complicação Clavien-Dindo ≥ III' },
+  { key: 'semReop', label: 'Sem reintervenção' },
+  { key: 'semReint', label: 'Sem reinternamento a 30 dias' },
+  { key: 'intern14', label: 'Internamento ≤ 14 dias' },
+  { key: 'r0', label: 'Resseção R0' },
+  { key: 'gg12', label: '≥ 12 gânglios (não se aplica após neoadjuvância)' }
+];
+
+export function componentesTO(o) {
+  const fu = D.followupDe(o.processo);
+  const obito = fu?.dataObito && fu.dataObito >= o.dataCir ? fu.dataObito : '';
+  const desde = diffDays(o.dataCir, today());
+  const vivo30 = obito && diffDays(o.dataCir, obito) <= 30 ? false : desde < 30 ? null : true;
+  const temReop = !!o.compReintervencao || (o.reops || []).length > 0;
+  return {
+    vivo30,
+    semGrave: o.clavien ? !clavienGrave(o.clavien) : null,
+    semReop: temReop ? false : o.clavien ? true : null,
+    semReint: o.reinternamento30 === 'Sim' ? false : o.reinternamento30 === 'Não' ? true : vivo30 === false ? true : null,
+    intern14: o.dataAlta ? diffDays(o.dataCir, o.dataAlta) <= 14 : vivo30 === false ? false : null,
+    r0: o.hR ? o.hR === 'R0' : null,
+    gg12: o.hPrefixo === 'yp' ? true : o.hGg !== '' && o.hGg !== undefined && o.hGg !== null ? Number(o.hGg) >= 12 : null
+  };
+}
+
+export function textbookOutcome(ops) {
+  const base = ops.filter((o) => o.oncologico || o.principal);
+  const linhas = base.map((o) => ({ o, c: componentesTO(o) }));
+  const aval = linhas.filter((l) => Object.values(l.c).every((v) => v !== null));
+  const ok = aval.filter((l) => Object.values(l.c).every(Boolean));
+  return {
+    total: base.length, avaliaveis: aval.length, incompletos: base.length - aval.length, to: pct(ok.length, aval.length),
+    componentes: TO_COMPONENTES.map((k) => { const v = linhas.filter((l) => l.c[k.key] !== null); return { ...k, ...pct(v.filter((l) => l.c[k.key]).length, v.length) }; }),
+    linhas
+  };
+}
+
+// Estomas temporários (de proteção ou Hartmann): encerramento e estoma permanente ao fim de 1 ano.
+export function estomas(ops) {
+  const temp = ops.map((o) => ({ o, e: D.estomaInfo(o) })).filter((x) => x.e);
+  const fechados = temp.filter((x) => x.e.fechado);
+  const umAno = temp.filter((x) => diffDays(x.o.dataCir, today()) >= 365);
+  const perm1 = umAno.filter((x) => x.e.definitivo || !x.e.fechado || x.e.dias > 365);
+  return {
+    n: temp.length, fechados: pct(fechados.length, temp.length), dias: resumo(fechados.map((x) => x.e.dias).filter((d) => d >= 0)),
+    permanente1: pct(perm1.length, umAno.length), definitivos: temp.filter((x) => x.e.definitivo).length, abertos6m: temp.filter((x) => x.e.aberto && x.e.diasAberto > 180).length
+  };
+}
+
+// Tabela de indicadores padronizada. ops = cirurgias do período; inP = filtro de datas do período.
+export function tabelaIndicadores(ops, inP = () => true) {
+  const onc = ops.filter((o) => o.oncologico || o.principal);
+  const m = morbilidade(onc);
+  const mort = mortalidadePosOp(onc);
+  const h = qualidadeHistologia(onc);
+  const to = textbookOutcome(onc);
+  const est = estomas(ops);
+  const procs = [...new Set(onc.map((o) => o.processo))];
+  const fichas = procs.map((p) => D.doenteDe(p)).filter(Boolean);
+  const comAnast = onc.filter((o) => o.anastomose && o.anastomose !== 'Sem anastomose');
+  const rect = onc.filter((o) => D.temHistologia(o) && (o.tipoPatologia || D.doenteDe(o.processo)?.localizacao) === 'Recto');
+  const neo = list('neoadj', (n) => n.dataFim && inP(n.dataFim));
+  const imcs = fichas.map((d) => imc(d.peso, d.altura)).filter((v) => v !== null);
+  const ch = procs.map((p) => D.charlsonDe(p)).filter(Boolean).map((c) => c.ajustado);
+  // 1.º tratamento (neoadjuvância ou cirurgia) no período e discussão em grupo antes dele
+  const trat = [];
+  for (const p of processosOncologicos()) {
+    const pc = percurso(p);
+    const primeiro = [pc.neoInicio, pc.cirurgia].filter(Boolean).sort()[0];
+    if (!primeiro || !inP(primeiro)) continue;
+    const urg = apresentacaoUrgente(pc.ficha?.apresentacao) || (pc.op && pc.op.urgente && pc.op.dataCir === primeiro);
+    const disc = D.discussoesDe(p).some((d) => d.data <= primeiro && d.tipo !== 'Pós-operatório');
+    trat.push({ urg, disc });
+  }
+  const elet = trat.filter((x) => !x.urg);
+  const fus = list('followup');
+  const lars = fus.filter((f) => f.larsScore !== '' && f.larsScore !== undefined && f.larsScore !== null);
+  const ww = fus.filter((f) => f.ww);
+  const mediana = (r, u = '') => (r.n ? `${fmtN(r.mediana)}${u} (${fmtN(r.p25)}–${fmtN(r.p75)})` : '—');
+  const linhas = [
+    ['Percurso', 'Discutidos em grupo antes do 1.º tratamento (eletivos)', pct(elet.filter((x) => x.disc).length, elet.length), 'Doentes cujo 1.º tratamento (neoadjuvância ou cirurgia) foi no período, sem apresentação urgente.'],
+    ['Percurso', 'Discutidos em grupo antes do 1.º tratamento (todos)', pct(trat.filter((x) => x.disc).length, trat.length), 'Inclui as apresentações urgentes.'],
+    ['Doente', 'Apresentação urgente (oclusão, perfuração, hemorragia)', pct(fichas.filter((d) => apresentacaoUrgente(d.apresentacao)).length, fichas.filter((d) => d.apresentacao).length), 'Doentes com cirurgia oncológica no período.'],
+    ['Doente', 'IMC ≥ 30 kg/m²', pct(imcs.filter((v) => v >= 30).length, imcs.length), ''],
+    ['Doente', 'ECOG ≥ 2', pct(fichas.filter((d) => Number(d.ecog) >= 2).length, fichas.filter((d) => d.ecog !== '' && d.ecog !== undefined).length), ''],
+    ['Doente', 'Índice de Charlson com idade, mediana (P25–P75)', { valor: mediana(resumo(ch)), de: ch.length }, ''],
+    ['Neoadjuvância', 'Tratamento completo como planeado', pct(neo.filter((n) => n.cumprimento === 'Completa como planeado').length, neo.filter((n) => n.cumprimento).length), 'Tratamentos terminados no período.'],
+    ['Neoadjuvância', 'Toxicidade grau ≥ 3', pct(neo.filter((n) => ['Grau 3', 'Grau 4', 'Grau 5 (óbito)'].includes(n.toxicidade)).length, neo.filter((n) => n.toxicidade).length), ''],
+    ['Neoadjuvância', 'Resposta patológica completa (ypT0N0)', h.pcr, 'Peças com prefixo yp.'],
+    ['Cirurgia', 'Abordagem minimamente invasiva', pct(onc.filter((o) => MINIMAMENTE_INVASIVA.includes(D.cirDe(o).abordagem)).length, onc.filter((o) => D.cirDe(o).abordagem).length), 'Laparoscópica ou robótica (inclui convertidas).'],
+    ['Cirurgia', 'Conversão para cirurgia aberta', m.conversao, 'Das laparoscópicas e robóticas.'],
+    ['Cirurgia', 'Complicações (Clavien-Dindo ≥ I)', m.complicacoes, ''],
+    ['Cirurgia', 'Complicações graves (Clavien-Dindo ≥ III)', m.graves, ''],
+    ['Cirurgia', 'Deiscência anastomótica (todas)', pct(comAnast.filter((o) => o.compDeiscencia).length, comAnast.length), 'Das cirurgias com anastomose.'],
+    ['Cirurgia', 'Deiscência ISREC B ou C', pct(comAnast.filter((o) => o.compDeiscencia && ['B', 'C'].includes(o.deiscenciaGrau)).length, comAnast.length), 'Das cirurgias com anastomose.'],
+    ['Cirurgia', 'Reintervenção', pct(onc.filter((o) => o.compReintervencao || (o.reops || []).length).length, onc.filter((o) => o.clavien).length), ''],
+    ['Cirurgia', 'Reinternamento até 30 dias após a alta', pct(onc.filter((o) => o.reinternamento30 === 'Sim').length, onc.filter((o) => o.reinternamento30 === 'Sim' || o.reinternamento30 === 'Não').length), ''],
+    ['Cirurgia', 'Transfusão até 30 dias', pct(onc.filter((o) => o.transfusao === 'Sim').length, onc.filter((o) => o.transfusao).length), ''],
+    ['Cirurgia', 'Perfuração do tumor ou da peça', pct(onc.filter((o) => o.perfuracao && o.perfuracao !== 'Não').length, onc.filter((o) => o.perfuracao).length), ''],
+    ['Cirurgia', 'Mortalidade a 30 dias', pct(mort[30].m, mort[30].n), ''],
+    ['Cirurgia', 'Mortalidade a 90 dias', pct(mort[90].m, mort[90].n), ''],
+    ['Cirurgia', 'Internamento, mediana em dias (P25–P75)', { valor: mediana(m.internamento), de: m.internamento.n }, ''],
+    ['Estomas', 'Estomas temporários já encerrados', est.fechados, 'De proteção, ou colostomia de Hartmann; todas as cirurgias do período.'],
+    ['Estomas', 'Tempo até ao encerramento, mediana em dias (P25–P75)', { valor: mediana(est.dias), de: est.dias.n }, ''],
+    ['Estomas', 'Estoma permanente ao fim de 1 ano', est.permanente1, 'Definitivo, ou ainda aberto 365 dias depois (cirurgias com ≥ 1 ano).'],
+    ['Histologia', 'Resseção R0', h.r0, ''],
+    ['Histologia', '≥ 12 gânglios isolados', h.gg12, ''],
+    ['Histologia', 'Margem circunferencial positiva (≤ 1 mm)', h.crm, 'Recto.'],
+    ['Histologia', 'Mesorreto completo', pct(rect.filter((o) => o.hMesos === 'Completo').length, rect.filter((o) => o.hMesos).length), 'Recto.'],
+    ['Composto', 'Textbook outcome', to.to, `Vivo aos 30 dias, sem Clavien-Dindo ≥ III, sem reintervenção, sem reinternamento a 30 dias, internamento ≤ 14 dias, R0 e ≥ 12 gânglios (exceto após neoadjuvância). ${to.incompletos} ${to.incompletos === 1 ? 'cirurgia com dados incompletos fica' : 'cirurgias com dados incompletos ficam'} de fora.`],
+    ['Follow-up', 'LARS major (≥ 30 pontos)', pct(lars.filter((f) => Number(f.larsScore) >= 30).length, lars.length), 'Último questionário de cada doente (todos os períodos).'],
+    ['Follow-up', 'Watch & wait: recrescimento tumoral', pct(ww.filter((f) => f.wwRecrescimento).length, ww.length), 'Todos os doentes em watch & wait (todos os períodos).']
+  ];
+  return linhas.map(([area, nome, r, def]) => ({ area, nome, def, ...(r.valor !== undefined ? { valor: r.valor, de: r.de } : { n: r.n, de: r.de, taxa: r.taxa }) }));
+}
+
+const fmtN = (x) => (x === null || x === undefined ? '—' : String(Math.round(x * 10) / 10).replace('.', ','));
+
+export function larsResumo(fus = list('followup')) {
+  const l = fus.filter((f) => f.larsScore !== '' && f.larsScore !== undefined && f.larsScore !== null);
+  return { n: l.length, mediana: resumo(l.map((f) => Number(f.larsScore))), cat: contar(l, (f) => larsCategoria(f.larsScore)) };
 }
