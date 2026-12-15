@@ -1,3 +1,4 @@
+import { VERSAO_APP } from './defaults.js';
 import { html, render, useState, useEffect } from '../vendor/ui.js';
 import { store, boot, list, config } from './store.js';
 import { useDB, useRoute, Icon, go, setPtHandler, toast } from './ui/kit.js';
@@ -116,6 +117,7 @@ function Shell() {
       <div class="side-foot">
         <${SyncBadge} />
         <button type="button" class="who" onClick=${() => go('definicoes', { tab: 'eu' })}><${Icon} name="user" size=${16} /><span>${store.user?.nome || 'Identificar-me'}</span></button>
+        <span class="versao" title="Data da versão da app instalada neste dispositivo">Versão ${VERSAO_APP}</span>
       </div>
     </aside>
     <div class="scrim" onClick=${() => setOpen(false)}></div>

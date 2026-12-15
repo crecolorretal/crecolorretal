@@ -1,3 +1,4 @@
+import { VERSAO_APP } from '../defaults.js';
 import { html, useState, useEffect } from '../../vendor/ui.js';
 import { store, setMode, createDatabase, unlock, list, setUser, insert, replaceAll } from '../store.js';
 import { Btn, Field, Input, Check, Icon, Select, toast } from '../ui/kit.js';
@@ -9,7 +10,7 @@ import { config } from '../store.js';
 function Frame({ title, children, back }) {
   return html`<div class="setup">
     <div class="setup-card">
-      <div class="setup-brand"><img src="assets/icon.svg" alt="" width="40" height="40" /><div><strong>Percurso do doente</strong><span>${config().equipa} · ${config().hospital}</span></div></div>
+      <div class="setup-brand"><img src="assets/icon.svg" alt="" width="40" height="40" /><div><strong>Percurso do doente</strong><span>${config().equipa} · ${config().hospital} · versão ${VERSAO_APP}</span></div></div>
       <h1>${title}</h1>
       ${children}
       ${back && html`<button type="button" class="link-btn" onClick=${back}>Escolher outra forma de guardar os dados</button>`}
