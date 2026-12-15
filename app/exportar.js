@@ -82,6 +82,7 @@ export function construirFolhas({ anonimizar = false } = {}) {
     C('Apresentação urgente', 'text', (r) => (r.f.apresentacao ? sn(apresentacaoUrgente(r.f.apresentacao)) : ''), 8), C('CEA ao diagnóstico (ng/mL)', 'num', (r) => r.f.ceaDx, 9), C('Data do CEA', 'date', (r) => r.f.ceaDxData),
     C('RAS', 'text', (r) => r.f.ras, 14), C('BRAF', 'text', (r) => r.f.braf, 12),
     C('Motivo da consulta', 'text', (r) => r.est.motivo, 22), C('Origem', 'text', (r) => r.est.origem, 16),
+    C('Data do pedido de consulta', 'date', (r) => r.pc.pedidoConsulta), C('Data da triagem', 'date', (r) => r.pc.triagem),
     C('Data da 1.ª consulta', 'date', (r) => r.pc.primeiraConsulta), C('Data do estadiamento completo', 'date', (r) => r.pc.estadiamento),
     C('Data do 1.º grupo', 'date', (r) => r.pc.grupo1), C('Decisão do 1.º grupo', 'text', (r) => r.pc.decisaoGrupo1),
     C('Neoadjuvância', 'text', (r) => (r.pc.neo ? 'Sim' : 'Não'), 8), C('Estratégia neoadjuvante', 'text', (r) => r.pc.neo?.tipo),
@@ -126,7 +127,9 @@ export function construirFolhas({ anonimizar = false } = {}) {
   // ── Consulta e reestadiamento ──
   const estudos = list('estudo').sort((a, b) => String(a.dataConsulta).localeCompare(String(b.dataConsulta)));
   folhas.push(folha('Consulta', [
-    ...ID, C('Fase', 'text', (e) => (e.fase === 'reestadiamento' ? 'Reestadiamento' : 'Consulta inicial'), 14), C('Data da 1.ª consulta / início', 'date', (e) => e.dataConsulta), C('Motivo', 'text', (e) => e.motivo, 22),
+    ...ID, C('Fase', 'text', (e) => (e.fase === 'reestadiamento' ? 'Reestadiamento' : 'Consulta inicial'), 14), C('Data do pedido de consulta', 'date', (e) => e.dataPedidoConsulta), C('Data da triagem', 'date', (e) => e.dataTriagem), C('Data da 1.ª consulta / início', 'date', (e) => e.dataConsulta),
+    C('Pedido → triagem (dias)', 'num', (e) => D.temposAcesso(e).pedidoTriagem ?? '', 9), C('Triagem → consulta (dias)', 'num', (e) => D.temposAcesso(e).triagemConsulta ?? '', 9), C('Pedido → consulta (dias)', 'num', (e) => D.temposAcesso(e).pedidoConsulta ?? '', 9),
+    C('Motivo', 'text', (e) => e.motivo, 22),
     C('Origem', 'text', (e) => e.origem, 16), C('Localização', 'text', (e) => e.tipoPatologia), C('Diagnóstico / suspeita', 'text', (e) => e.suspeita, 30), C('Médico', 'text', (e) => pessoas[e.medicoId] || '', 18),
     C('Estado', 'text', (e) => e.estado, 12), C('Data do grupo', 'date', (e) => e.dataGrupo), C('Saída', 'text', (e) => e.motivoSaida, 14),
     C('ycT', 'text', (e) => e.ycT, 7), C('ycN', 'text', (e) => e.ycN, 7), C('ycM', 'text', (e) => e.ycM, 7), C('Resposta clínica', 'text', (e) => e.resposta), C('MRF', 'text', (e) => e.mrf), C('mrTRG', 'text', (e) => e.mrTrg, 7), C('Notas', 'text', (e) => e.notas, 30)
@@ -142,7 +145,7 @@ export function construirFolhas({ anonimizar = false } = {}) {
   const nomeDe = Object.fromEntries(list('rgo').map((r) => [r.id, r]));
   folhas.push(folha('Reuniões de grupo', [
     ...ID.map((c) => ({ ...c, get: (d) => c.get(nomeDe[d.rgoId] || {}) })), C('Data', 'date', (d) => d.data), C('Tipo de discussão', 'text', (d) => d.tipo, 18), C('Decisão', 'text', (d) => d.decisao, 18), C('Intuito', 'text', (d) => d.intuito, 12),
-    C('Diagnóstico', 'text', (d) => nomeDe[d.rgoId]?.diagnostico, 34), C('Presencial', 'text', (d) => nomeDe[d.rgoId]?.presencial, 12)
+    C('Diagnóstico', 'text', (d) => nomeDe[d.rgoId]?.diagnostico, 34)
   ], D.todasDiscussoes().sort((a, b) => a.data.localeCompare(b.data))));
 
   folhas.push(folha('Neoadjuvância', [
@@ -195,6 +198,8 @@ export function construirFolhas({ anonimizar = false } = {}) {
 
   // Dicionário: o que significa cada coluna da folha «Doentes»
   const notas = {
+    'Data do pedido de consulta': 'Data em que o pedido de 1.ª consulta (referenciação) deu entrada, registada na Consulta inicial.',
+    'Data da triagem': 'Data em que o pedido foi triado.',
     'Data do diagnóstico': 'Data registada na ficha; se faltar, usa-se a da colonoscopia, a da 1.ª consulta, a do 1.º grupo ou a da cirurgia (ver coluna seguinte).',
     'Data do estadiamento completo': 'Data do último exame de estadiamento feito na Consulta (não conta consentimento nem LIC).',
     'Data da decisão de cirurgia': 'Última reunião de grupo, antes da cirurgia, cuja decisão inscreve o doente na lista de espera.',

@@ -78,7 +78,7 @@ function Agenda({ q }) {
 function Grupo({ q }) {
   const data = q.data || D.nextRgo();
   const rows = D.rgoNaData(data).sort((a, b) => a.nome.localeCompare(b.nome));
-  const email = () => sendEmail({ subject: `Consulta de grupo ${fmt(data, 'dm')}`, html: `<p>${escapeHtml(fmt(data, 'long'))}</p><ul>${rows.map((r) => `<li>${escapeHtml(r.processo)}, ${escapeHtml(r.nome)}${r.presencial === 'Presencial' ? ' — consulta presencial' : ''}</li>`).join('')}</ul>` });
+  const email = () => sendEmail({ subject: `Consulta de grupo ${fmt(data, 'dm')}`, html: `<p>${escapeHtml(fmt(data, 'long'))}</p><ul>${rows.map((r) => `<li>${escapeHtml(r.processo)}, ${escapeHtml(r.nome)}${r.tipo ? ' — ' + escapeHtml(r.tipo) : ''}</li>`).join('')}</ul>` });
   return html`
     <div class="toolbar">
       <div class="date-nav">
@@ -93,7 +93,7 @@ function Grupo({ q }) {
     </div>
     ${rows.length === 0 ? html`<${Empty} icon="group" title=${'Sem doentes para ' + fmt(data, 'long')} />` : html`<ul class="rows">${rows.map((r) => html`<li class=${'row' + (!r.consultaMarcada ? ' row-todo' : '')} key=${r.id}>
       <div class="row-main"><${Pt} processo=${r.processo} nome=${r.nome} /><p class="row-dx">${r.diagnostico}</p>
-        <div class="row-meta">${r.presencial === 'Presencial' ? html`<${Chip} tone="info">consulta presencial<//>` : html`<${Chip}>não presencial<//>`}<${Chip}>${r.tipo}<//></div>
+        <div class="row-meta"><${Chip}>${r.tipo}<//></div>
         <${InlineText} value=${r.notas} placeholder="Notas" multiline onCommit=${(v) => update('rgo', r.id, { notas: v })} /></div>
       <div class="outcome"><${Check} checked=${r.consultaMarcada} onChange=${(v) => update('rgo', r.id, { consultaMarcada: v })} label="Consulta marcada" /></div>
     </li>`)}</ul>`}`;

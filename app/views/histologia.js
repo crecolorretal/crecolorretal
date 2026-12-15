@@ -24,12 +24,11 @@ function HistoChips({ o }) {
 }
 
 function Row({ o }) {
-  const [pres, setPres] = useState('Não presencial');
   const dias = diffDays(o.dataCir, today());
   const marcar = async () => {
     const d = await pickRgoDate({ title: 'Discutir no grupo em', nome: `${o.processo} ${o.nome}`, initial: D.nextRgo(today(), false) });
     if (!d) return;
-    D.histologiaParaRgo(o.id, pres, d);
+    D.histologiaParaRgo(o.id, d);
     toast(`Marcado para o grupo de ${fmt(d, 'wd')}, com a histologia no relatório.`);
   };
   const tem = D.temHistologia(o);
@@ -43,7 +42,6 @@ function Row({ o }) {
     </div>
     <div class="outcome">
       <${Btn} kind=${tem ? 'ghost' : 'primary'} small icon="flask" onClick=${() => abrirHistologia(o.id)}>${tem ? 'Ver / corrigir histologia' : 'Registar histologia'}<//>
-      <${Seg} small value=${pres} onChange=${setPres} options=${choices('presencial')} />
       <${Btn} kind=${tem ? 'primary' : 'ghost'} small icon="group" onClick=${marcar}>Levar ao grupo<//>
       <${Btn} kind="quiet" small onClick=${() => { update('operados', o.id, { histologiaPendente: false }); toast('Saiu das histologias pendentes.'); }}>Não vai ao grupo<//>
     </div>

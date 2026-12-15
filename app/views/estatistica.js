@@ -162,7 +162,6 @@ export function EstatisticaView() {
       <div class="stats-row">
         <div class="stat"><strong>${rgo.length}</strong><span>discussões no período</span></div>
         <div class="stat"><strong>${new Set(rgo.map((r) => r.processo)).size}</strong><span>doentes diferentes</span></div>
-        <div class="stat"><strong>${rgo.filter((r) => r.presencial === 'Presencial').length}</strong><span>com consulta presencial</span></div>
       </div>
       <div class="split split-even">
         <section class="panel"><header class="panel-head"><h2>Decisões</h2></header><${Bars} rows=${countBy(rgo.filter((r) => r.decisao), (r) => r.decisao)} /></section>
@@ -225,7 +224,7 @@ function Tempos({ inP, periodo }) {
       <header class="panel-head"><h2>Intervalos entre etapas (dias)</h2><span class="muted small">Doentes cujo intervalo termina no período (${periodo})</span></header>
       <div class="table-wrap"><table class="table table-tempos">
         <thead><tr><th>Intervalo</th><th class="num">n</th><th class="num">Mediana</th><th class="num">P25–P75</th><th class="num">Média</th><th class="num">Mín–máx</th><th>Distribuição (0–${axis} dias)</th></tr></thead>
-        <tbody>${linhas.map(({ iv, r }) => html`<tr>
+        <tbody>${linhas.map(({ iv, r }, i) => html`${(i === 0 || linhas[i - 1].iv.grupo !== iv.grupo) && html`<tr class="iv-grupo"><th colspan="7">${iv.grupo}</th></tr>`}<tr>
           <td>${iv.label}</td><td class="num">${r.n}</td>
           <td class="num"><strong>${r.n ? n1(r.mediana, 0) : '—'}</strong></td>
           <td class="num">${r.n ? `${n1(r.p25, 0)}–${n1(r.p75, 0)}` : '—'}</td>
@@ -496,6 +495,7 @@ export function folhasEstatistica(ctx) {
     C('P25', 'num', (x) => r1(x.r.p25), 8), C('P75', 'num', (x) => r1(x.r.p75), 8), C('Média', 'num', (x) => r1(x.r.media), 8), C('Mínimo', 'num', (x) => x.r.min ?? '', 8), C('Máximo', 'num', (x) => x.r.max ?? '', 8)], resumos));
   const pcsP = pcs.filter((pc) => A.INTERVALOS.some((iv) => inP(pc[iv.ate])));
   folhas.push(folha('Tempos - por doente', [C('Processo', 'text', (pc) => pc.processo, 12), C('Nome', 'text', (pc) => pc.nome, 26), C('Localização', 'text', (pc) => pc.localizacao, 11),
+    C('Origem', 'text', (pc) => pc.origemConsulta, 16), C('Pedido de consulta', 'date', (pc) => pc.pedidoConsulta), C('Triagem', 'date', (pc) => pc.triagem),
     C('Diagnóstico', 'date', (pc) => pc.diagnostico), C('1.ª consulta', 'date', (pc) => pc.primeiraConsulta), C('Estadiamento completo', 'date', (pc) => pc.estadiamento), C('1.º grupo', 'date', (pc) => pc.grupo1),
     C('Início neoadjuvância', 'date', (pc) => pc.neoInicio), C('Fim neoadjuvância', 'date', (pc) => pc.neoFim), C('Decisão de cirurgia', 'date', (pc) => pc.decisaoCirurgia), C('Cirurgia', 'date', (pc) => pc.cirurgia),
     C('Grupo pós-operatório', 'date', (pc) => pc.grupoPosOp), C('Início adjuvância', 'date', (pc) => pc.adjInicio), C('Última consulta', 'date', (pc) => pc.ultimaConsulta),

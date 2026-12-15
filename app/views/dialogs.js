@@ -53,7 +53,6 @@ export function RgoForm({ close, id, preset }) {
       <${Field} label="Data do grupo"><${DateInput} value=${f.dataGrupo} onChange=${s('dataGrupo')} /><//>
       <${DxPicker} value=${dx} onChange=${onDx} spanTipo="" />
       ${f.diagnostico && dx.dxTipo !== 'Outro' && f.diagnostico !== D.textoDx(dx) && html`<p class="field field-wide muted small">Texto registado: ${f.diagnostico}</p>`}
-      <${Field} label="Consulta"><${Seg} value=${f.presencial} onChange=${s('presencial')} options=${choices('presencial')} /><//>
       <${Field} label="Estado"><${Select} value=${f.status} onChange=${s('status')} options=${['Espera', D.ESTADO_RGO_ESTUDO, 'Realizado', 'Cancelado']} /><//>
       <div class="field field-wide"><span class="field-label">Exames pedidos</span>
         ${exRow('tc', 'TC')}${exRow('rmn', 'RM')}${exRow('colono', 'Colonoscopia')}

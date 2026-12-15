@@ -71,7 +71,12 @@ export function eventosDoente(processo) {
   const add = (data, titulo, detalhe = '', tone = '') => data && ev.push({ data, titulo, detalhe, tone });
   for (const e of list('estudo', (x) => x.processo === processo)) {
     const reest = e.fase === 'reestadiamento';
-    add(e.dataConsulta, reest ? 'Início do reestadiamento' : '1.ª consulta', reest ? '' : [e.motivo, e.origem].filter(Boolean).join(' · '));
+    if (!reest) {
+      const t = D.temposAcesso(e);
+      add(e.dataPedidoConsulta, 'Pedido de consulta', e.origem || '');
+      add(e.dataTriagem, 'Triagem', t.pedidoTriagem !== null ? `${t.pedidoTriagem} dias após o pedido` : '');
+    }
+    add(e.dataConsulta, reest ? 'Início do reestadiamento' : '1.ª consulta', reest ? '' : [e.motivo, e.origem, D.temposAcesso(e).triagemConsulta !== null ? `${D.temposAcesso(e).triagemConsulta} dias após a triagem` : ''].filter(Boolean).join(' · '));
     for (const x of D.examesDe(e.id).filter((y) => y.estado === 'realizado')) add(x.dataRealizado, x.tipo, x.resultado, 'muted');
   }
   for (const d of D.discussoesDe(processo)) add(d.data, `Reunião de grupo — ${d.tipo || 'discussão'}`, [d.decisao, d.intuito].filter(Boolean).join(' · '), 'info');

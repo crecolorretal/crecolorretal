@@ -254,14 +254,14 @@ export function registarAdiado(listaId, motivo, outroMotivo) {
 }
 
 // ── Histologia e neoadjuvância → nova discussão no grupo ───────────────────
-export function histologiaParaRgo(operadoId, presencial, dataGrupo) {
+export function histologiaParaRgo(operadoId, dataGrupo) {
   const o = get('operados', operadoId);
   if (!o) return;
   const h = histologiaResumo(o);
   const relatorio = `<p><strong>Cirurgia</strong> (${fmt(o.dataCir, 'dmY')}): ${esc(o.cirurgia || '—')}${abordagemTexto(o) && !/laparosc|robótic|abert/i.test(o.cirurgia || '') ? ', ' + esc(abordagemTexto(o).toLowerCase()) : ''}</p>`
     + `<p><strong>Pós-operatório:</strong> ${esc(complicacoesResumo(o) || 'sem dados')}</p>`
     + (h ? `<p><strong>Histologia:</strong> ${esc(h)}</p>` : '');
-  insert('rgo', novoRgo({ processo: o.processo, nome: o.nome, diagnostico: [o.diagnostico, tnmTexto(o)].filter(Boolean).join(' — '), tipo: 'Pós-operatório', notas: o.notas || '', dataGrupo, presencial, relatorio, operadoId }));
+  insert('rgo', novoRgo({ processo: o.processo, nome: o.nome, diagnostico: [o.diagnostico, tnmTexto(o)].filter(Boolean).join(' — '), tipo: 'Pós-operatório', notas: o.notas || '', dataGrupo, relatorio, operadoId }));
   update('operados', operadoId, { histologiaPendente: false, histologiaPronta: true });
 }
 
@@ -282,9 +282,15 @@ export function recidivaParaRgo(fuId, dataGrupo = '') {
   return insert('rgo', novoRgo({ processo: f.processo, nome: f.nome, diagnostico: [base, ev].filter(Boolean).join(' — '), tipo: 'Recidiva', dataGrupo }));
 }
 
+// Tempos de acesso à consulta: pedido → triagem → 1.ª consulta (dias; null se faltar uma das datas).
+export function temposAcesso(e) {
+  const d = (a, b) => (a && b ? diffDays(a, b) : null);
+  return { pedidoTriagem: d(e?.dataPedidoConsulta, e?.dataTriagem), triagemConsulta: d(e?.dataTriagem, e?.dataConsulta), pedidoConsulta: d(e?.dataPedidoConsulta, e?.dataConsulta) };
+}
+
 export function novoRgo(p) {
   return {
-    processo: '', nome: '', tipo: '1.ª discussão', diagnostico: '', dataGrupo: '', presencial: 'Não presencial', pedidoExames: false,
+    processo: '', nome: '', tipo: '1.ª discussão', diagnostico: '', dataGrupo: '', pedidoExames: false,
     exames: { tc: false, rmn: false, colono: false, outro: false, outroTxt: '' }, datasPedido: {}, datasExame: {},
     notas: '', status: 'Espera', decisao: '', intuito: '', relatorio: '', relatorioFeito: false, consultaMarcada: false, historico: '',
     ...p
@@ -364,7 +370,7 @@ export function examesPadrao(tipoPatologia) {
 }
 
 export function novoEstudo(p = {}) {
-  return { fase: 'inicial', processo: '', nome: '', idade: '', dataConsulta: today(), motivo: '', origem: '', medicoId: '', tipoPatologia: '', suspeita: '', notas: '', alerta: '', estado: 'Em estudo', rgoId: '', motivoSaida: '', ...p };
+  return { fase: 'inicial', processo: '', nome: '', idade: '', dataPedidoConsulta: '', dataTriagem: '', dataConsulta: today(), motivo: '', origem: '', medicoId: '', tipoPatologia: '', suspeita: '', notas: '', alerta: '', estado: 'Em estudo', rgoId: '', motivoSaida: '', ...p };
 }
 
 export function acrescentarExame(estudoId, tipo, estado = 'por pedir') {
@@ -398,7 +404,7 @@ export function resumoExamesHtml(estudoId, { consulta = true } = {}) {
 }
 
 // Passa o doente para a reunião de grupo, levando os exames e os resultados.
-export function estudoParaRgo(estudoId, { dataGrupo, presencial }) {
+export function estudoParaRgo(estudoId, { dataGrupo }) {
   const e = get('estudo', estudoId);
   if (!e) return null;
   const ex = examesDe(estudoId).filter((x) => x.estado !== 'dispensado');
@@ -424,7 +430,7 @@ export function estudoParaRgo(estudoId, { dataGrupo, presencial }) {
   let r;
   if (anterior && anterior.status === ESTADO_RGO_ESTUDO) {
     r = update('rgo', anterior.id, {
-      status: 'Espera', dataGrupo, presencial: presencial || anterior.presencial, exames, datasPedido, datasExame, pedidoExames: ex.length > 0,
+      status: 'Espera', dataGrupo, exames, datasPedido, datasExame, pedidoExames: ex.length > 0,
       notas: [anterior.notas, notasRgo].filter(Boolean).join(' · '), relatorio: resumoExamesHtml(estudoId, { consulta: false }) + (anterior.relatorio || ''),
       historico: `${anterior.historico ? anterior.historico + '\n' : ''}Exames completos a ${fmt(today(), 'dmY')}`
     });
@@ -432,7 +438,7 @@ export function estudoParaRgo(estudoId, { dataGrupo, presencial }) {
     r = insert('rgo', novoRgo({
       processo: e.processo, nome: e.nome, diagnostico: reest ? `${e.suspeita || neo?.diagnostico || ''}${yc ? ' — reestadiamento ' + yc : ''}` : e.suspeita,
       dxTipo: e.dxTipo || '', dxLocal: e.dxLocal || doenteDe(e.processo)?.segmento || '',
-      tipo: reest ? 'Pós-neoadjuvância' : '1.ª discussão', dataGrupo, presencial: presencial || 'Não presencial',
+      tipo: reest ? 'Pós-neoadjuvância' : '1.ª discussão', dataGrupo,
       pedidoExames: ex.length > 0, exames, datasPedido, datasExame, notas: notasRgo, relatorio: extraRel + resumoExamesHtml(estudoId, { consulta: !reest }), estudoId,
       ...(neo ? { neoadjId: neo.id } : {})
     }));
@@ -800,7 +806,7 @@ export function histologiaParaGrupoAuto(operadoId) {
   if (!o || !o.oncologico || !o.histologiaPendente || !temHistologia(o)) return null;
   if (list('rgo', (r) => r.operadoId === operadoId && r.status !== 'Cancelado').length) return null;
   const d = dataGrupoAutomatica();
-  histologiaParaRgo(operadoId, 'Não presencial', d);
+  histologiaParaRgo(operadoId, d);
   return d || 'pormarcar';
 }
 

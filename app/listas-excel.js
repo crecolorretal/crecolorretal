@@ -64,7 +64,9 @@ export function exportarEstudos(nome, rows) {
     ...colsDoente(), ...colsDx('suspeita'),
     C('Distância à margem anal (cm)', 'num', (e) => ficha(e).distanciaMA, 10), C('Data do diagnóstico', 'date', (e) => ficha(e).dataDiagnostico),
     C(reest ? 'Início do reestadiamento' : 'Data da 1.ª consulta', 'date', (e) => e.dataConsulta), C('Dias desde então', 'num', (e) => (e.dataConsulta ? diffDays(e.dataConsulta, today()) : ''), 9),
-    ...(reest ? [] : [C('Motivo', 'text', (e) => e.motivo, 22), C('Origem', 'text', (e) => e.origem, 16)]),
+    ...(reest ? [] : [C('Data do pedido de consulta', 'date', (e) => e.dataPedidoConsulta), C('Data da triagem', 'date', (e) => e.dataTriagem),
+      C('Pedido → triagem (dias)', 'num', (e) => D.temposAcesso(e).pedidoTriagem ?? '', 9), C('Triagem → consulta (dias)', 'num', (e) => D.temposAcesso(e).triagemConsulta ?? '', 9), C('Pedido → consulta (dias)', 'num', (e) => D.temposAcesso(e).pedidoConsulta ?? '', 9),
+      C('Motivo', 'text', (e) => e.motivo, 22), C('Origem', 'text', (e) => e.origem, 16)]),
     C('Médico', 'text', (e) => pessoas[e.medicoId], 18), C('Estado', 'text', (e) => e.estado, 11),
     C('Exames feitos', 'text', (e) => { const p = D.progressoEstudo(e); return `${p.feitos}/${p.total}`; }, 9),
     ...tipos.flatMap((t) => [C(`${t}: estado`, 'text', (e) => ESTADO_LBL[ex(e, t)?.estado] || '', 12), C(`${t}: feito em`, 'date', (e) => ex(e, t)?.dataRealizado)]),
@@ -79,7 +81,7 @@ export function exportarEstudos(nome, rows) {
 export function exportarRgo(nome, rows) {
   const exames = (r) => { const x = r.exames || {}; return [x.tc && 'TC', x.rmn && 'RM', x.colono && 'Colonoscopia', x.outro && (x.outroTxt || 'Outro')].filter(Boolean).join(', '); };
   exportarTabela(nome, [
-    ...colsDoente(), ...colsDx(), C('Tipo de discussão', 'text', (r) => r.tipo, 18), C('Data do grupo', 'date', (r) => r.dataGrupo), C('Consulta', 'text', (r) => r.presencial, 14),
+    ...colsDoente(), ...colsDx(), C('Tipo de discussão', 'text', (r) => r.tipo, 18), C('Data do grupo', 'date', (r) => r.dataGrupo),
     C('Estado', 'text', (r) => r.status, 11), C('Exames pedidos', 'text', exames, 22), C('Decisão', 'text', (r) => r.decisao, 18), C('Intuito', 'text', (r) => r.intuito, 12),
     C('Relatório feito', 'text', (r) => sn(!!r.relatorioFeito), 9), C('Consulta marcada', 'text', (r) => sn(!!r.consultaMarcada), 9), C('Notas', 'text', (r) => r.notas, 30), C('Histórico', 'text', (r) => r.historico, 40)
   ], rows);

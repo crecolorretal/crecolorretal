@@ -103,6 +103,20 @@ function ExameDialog({ close, id, estudoId }) {
   <//>`;
 }
 
+// Intervalos pedido → triagem → consulta, calculados enquanto se preenche.
+function TemposAcesso({ e }) {
+  const t = D.temposAcesso(e);
+  const dias = (n) => (n === null ? '—' : n < 0 ? html`<span class="risk-text">datas trocadas</span>` : `${n} ${n === 1 ? 'dia' : 'dias'}`);
+  return html`<div class="field tempos-acesso" aria-live="polite">
+    <span class="field-label">Tempos de acesso</span>
+    <dl>
+      <div><dt>Pedido → triagem</dt><dd>${dias(t.pedidoTriagem)}</dd></div>
+      <div><dt>Triagem → consulta</dt><dd>${dias(t.triagemConsulta)}</dd></div>
+      <div class="total"><dt>Pedido → consulta</dt><dd>${dias(t.pedidoConsulta)}</dd></div>
+    </dl>
+  </div>`;
+}
+
 // ── Doente em estudo (novo / editar), com a lista de exames ─────────────────
 function EstudoForm({ close, id, preset = '' }) {
   const cur = id ? get('estudo', id) : null;
@@ -141,6 +155,12 @@ function EstudoForm({ close, id, preset = '' }) {
   };
   const save = () => {
     if (!f.processo.trim() || !f.nome.trim()) return toast('Preenche o processo e o nome.', 'warn');
+    if (!reest) {
+      const t = D.temposAcesso(f);
+      if (t.pedidoTriagem < 0) return toast('A data da triagem é anterior à do pedido. Confirma as datas.', 'warn');
+      if (t.triagemConsulta < 0) return toast('A data da 1.ª consulta é anterior à da triagem. Confirma as datas.', 'warn');
+      if (t.pedidoConsulta < 0) return toast('A data da 1.ª consulta é anterior à do pedido. Confirma as datas.', 'warn');
+    }
     const idade = p.dataNasc ? String(ageFromBirth(p.dataNasc)) : p.idadeManual || f.idade || '';
     const dxCampos = dxTocado ? { dxTipo: dx.dxTipo, dxLocal: p.segmento || '', suspeita: compDiagnostico(dx.dxTipo, p.segmento, dx.dxLivre) || f.suspeita } : {};
     const rec = { ...f, ...dxCampos, processo: f.processo.trim(), nome: D.cleanNome(f.nome), idade };
@@ -177,10 +197,14 @@ function EstudoForm({ close, id, preset = '' }) {
     <div class="form-grid form-grid-4">
       <${Field} label="N.º de processo"><${Input} value=${f.processo} onInput=${setProcesso} inputmode="numeric" disabled=${reest} /><//>
       <${Field} label="Nome" className="span-2" hint="Podes colar do SClínico; o que estiver entre parênteses é removido."><${Input} value=${f.nome} onInput=${s('nome')} /><//>
-      <${Field} label=${reest ? 'Início do reestadiamento' : 'Data da 1.ª consulta'}><${DateInput} value=${f.dataConsulta} onChange=${s('dataConsulta')} /><//>
-      ${!reest && html`<${Field} label="Motivo de vinda à consulta" className="span-2" hint="Escolhe da lista ou escreve."><${Input} value=${f.motivo} onInput=${s('motivo')} list="motivos-consulta" placeholder="Ex.: rectorragias" /><//>
-      <datalist id="motivos-consulta">${choices('motivoConsulta').map((m) => html`<option value=${m} />`)}</datalist>
-      <${Field} label="Origem"><${Select} value=${f.origem} onChange=${s('origem')} options=${choices('origemEstudo')} placeholder="—" /><//>`}
+      ${reest ? html`<${Field} label="Início do reestadiamento"><${DateInput} value=${f.dataConsulta} onChange=${s('dataConsulta')} /><//>`
+        : html`<${Field} label="Origem"><${Select} value=${f.origem} onChange=${s('origem')} options=${choices('origemEstudo')} placeholder="—" /><//>
+      <${Field} label="Data do pedido de consulta"><${DateInput} value=${f.dataPedidoConsulta} onChange=${s('dataPedidoConsulta')} /><//>
+      <${Field} label="Data da triagem"><${DateInput} value=${f.dataTriagem} onChange=${s('dataTriagem')} /><//>
+      <${Field} label="Data da 1.ª consulta"><${DateInput} value=${f.dataConsulta} onChange=${s('dataConsulta')} /><//>
+      <${TemposAcesso} e=${f} />
+      <${Field} label="Motivo de vinda à consulta" className="span-2" hint="Escolhe da lista ou escreve."><${Input} value=${f.motivo} onInput=${s('motivo')} list="motivos-consulta" placeholder="Ex.: rectorragias" /><//>
+      <datalist id="motivos-consulta">${choices('motivoConsulta').map((m) => html`<option value=${m} />`)}</datalist>`}
       ${reest ? html`<${Field} label="Diagnóstico" className="span-4"><${Input} value=${f.suspeita} onInput=${s('suspeita')} /><//>`
         : html`<${DxPicker} value=${dx} onChange=${(nv) => { setDx(nv); setDxTocado(true); }} semLocal localExterno=${p.segmento} label="Diagnóstico / suspeita" spanTipo="span-1" />`}
       <${Field} label="Localização" className="span-2"><${Seg} small value=${f.tipoPatologia} onChange=${setLocal} options=${['Cólon', 'Recto', 'Canal anal', 'Outra']} /><//>
@@ -241,11 +265,15 @@ function EstudoRow({ e }) {
       <div class="row-meta">
         ${e.tipoPatologia && html`<${Chip} tone="info">${(ficha?.segmento || e.tipoPatologia).toLowerCase()}${ficha?.distanciaMA ? ` · ${ficha.distanciaMA} cm da MA` : ''}<//>`}
         ${(e.voltas || 0) > 0 && html`<${Chip} tone="warn">voltou do grupo<//>`}
-        <span class=${p.longo ? 'risk-text' : 'muted'}>${reest ? 'reestadiamento desde' : '1.ª consulta'} ${e.dataConsulta ? fmt(e.dataConsulta, 'dmY') : '—'}${p.dias !== null ? ` (há ${p.dias} dias)` : ''}</span>
+        <span class=${p.longo ? 'risk-text' : 'muted'}>${reest ? 'reestadiamento desde' : '1.ª consulta'} ${e.dataConsulta ? fmt(e.dataConsulta, 'dmY') : '—'}${p.dias !== null ? ` (há ${p.dias} ${p.dias === 1 ? 'dia' : 'dias'})` : ''}</span>
         ${ficha?.dataDiagnostico && !reest && html`<span class="muted">· diagnóstico ${fmt(ficha.dataDiagnostico, 'dmy')}</span>`}
         ${e.origem && html`<span class="muted">· ${e.origem}</span>`}
         ${medico && html`<span class="muted">· ${medico.abreviatura || medico.nome}</span>`}
       </div>
+      ${!reest && (e.dataPedidoConsulta || e.dataTriagem) && html`<p class="row-acesso">${(() => { const t = D.temposAcesso(e); return html`
+        ${e.dataPedidoConsulta && html`<span>pedido <strong>${fmt(e.dataPedidoConsulta, 'dmy')}</strong></span>`}
+        ${e.dataTriagem && html`<span>${t.pedidoTriagem !== null ? html`<i>${t.pedidoTriagem} d</i>` : ''}triagem <strong>${fmt(e.dataTriagem, 'dmy')}</strong></span>`}
+        ${e.dataConsulta && html`<span>${t.triagemConsulta !== null ? html`<i>${t.triagemConsulta} d</i>` : t.pedidoConsulta !== null ? html`<i>${t.pedidoConsulta} d</i>` : ''}consulta <strong>${fmt(e.dataConsulta, 'dmy')}</strong></span>`}`; })()}</p>`}
       <p class="row-dx">${e.suspeita}</p>
       ${e.motivo && html`<p class="row-motivo"><span>Motivo</span>${e.motivo}</p>`}
       ${reest && neo && html`<p class="row-motivo"><span>Neoadjuvância</span>${D.neoadjResumo(neo) || neo.tipo || '—'}</p>`}

@@ -64,7 +64,10 @@ export function config() {
   const choices = { ...def.choices, ...(saved.choices || {}) };
   for (const [k, itens] of Object.entries(NOVOS_ITENS)) {
     const falta = itens.filter((x) => !(choices[k] || []).includes(x));
-    if (falta.length) choices[k] = [...(choices[k] || []), ...falta];
+    if (!falta.length) continue;
+    const atual = [...(choices[k] || [])];
+    const fim = ['Outra', 'Outro'].includes(atual[atual.length - 1]) ? atual.pop() : null;
+    choices[k] = [...atual, ...falta, ...(fim ? [fim] : [])];
   }
   return {
     ...def,

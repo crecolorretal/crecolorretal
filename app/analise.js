@@ -43,6 +43,7 @@ export function percurso(processo) {
     processo, nome: ficha?.nome || op?.nome || primeiro?.nome || fu?.nome || '', ficha, op, fu, neo,
     localizacao: ficha?.localizacao || (['Cólon', 'Recto', 'Canal anal'].includes(op?.tipoPatologia) ? op.tipoPatologia : '') || primeiro?.tipoPatologia || '',
     diagnostico, diagnosticoEstimado: !ficha?.dataDiagnostico && !!diagnostico,
+    pedidoConsulta: primeiro?.dataPedidoConsulta || '', triagem: primeiro?.dataTriagem || '', origemConsulta: primeiro?.origem || '',
     primeiraConsulta, estadiamento, grupo1: grupo1?.data || '', decisaoGrupo1: grupo1?.decisao || '',
     neoDecisao: neo?.dataDecisao || '', neoInicio: neo?.dataInicio || nd.dataInicio || '', neoFim: neo?.dataFim || nd.dataFim || '', reestFim, grupoPosNeo: neo?.dataGrupo || '',
     decisaoCirurgia: decCir?.data || '', cirurgia, grupoPosOp: grupoPosOp?.data || '', decisaoPosOp: grupoPosOp?.decisao || '',
@@ -53,16 +54,19 @@ export function percurso(processo) {
 }
 
 export const INTERVALOS = [
-  { id: 'consulta_estadiamento', label: '1.ª consulta → estadiamento completo', de: 'primeiraConsulta', ate: 'estadiamento' },
-  { id: 'estadiamento_grupo', label: 'Estadiamento completo → 1.ª reunião de grupo', de: 'estadiamento', ate: 'grupo1' },
-  { id: 'consulta_grupo', label: '1.ª consulta → 1.ª reunião de grupo', de: 'primeiraConsulta', ate: 'grupo1' },
-  { id: 'grupo_neoadj', label: 'Reunião de grupo → início da neoadjuvância', de: 'neoDecisao', ate: 'neoInicio' },
-  { id: 'grupo_cirurgia', label: 'Decisão de cirurgia no grupo → cirurgia', de: 'decisaoCirurgia', ate: 'cirurgia' },
-  { id: 'neoadj_cirurgia', label: 'Fim da neoadjuvância → cirurgia', de: 'neoFim', ate: 'cirurgia' },
-  { id: 'cirurgia_grupo', label: 'Cirurgia → reunião de grupo pós-operatória', de: 'cirurgia', ate: 'grupoPosOp' },
-  { id: 'grupo_adjuvancia', label: 'Reunião de grupo pós-operatória → início da adjuvância', de: 'adjDecisao', ate: 'adjInicio' },
-  { id: 'consulta_cirurgia', label: '1.ª consulta → cirurgia (percurso completo)', de: 'primeiraConsulta', ate: 'cirurgia' },
-  { id: 'diagnostico_ultima', label: 'Diagnóstico → última consulta (tempo de follow-up)', de: 'diagnostico', ate: 'ultimaConsulta' }
+  { id: 'pedido_triagem', grupo: 'Acesso à consulta', label: 'Pedido de consulta → triagem', de: 'pedidoConsulta', ate: 'triagem' },
+  { id: 'triagem_consulta', grupo: 'Acesso à consulta', label: 'Triagem → 1.ª consulta', de: 'triagem', ate: 'primeiraConsulta' },
+  { id: 'pedido_consulta', grupo: 'Acesso à consulta', label: 'Pedido de consulta → 1.ª consulta', de: 'pedidoConsulta', ate: 'primeiraConsulta' },
+  { id: 'consulta_estadiamento', grupo: 'Percurso oncológico', label: '1.ª consulta → estadiamento completo', de: 'primeiraConsulta', ate: 'estadiamento' },
+  { id: 'estadiamento_grupo', grupo: 'Percurso oncológico', label: 'Estadiamento completo → 1.ª reunião de grupo', de: 'estadiamento', ate: 'grupo1' },
+  { id: 'consulta_grupo', grupo: 'Percurso oncológico', label: '1.ª consulta → 1.ª reunião de grupo', de: 'primeiraConsulta', ate: 'grupo1' },
+  { id: 'grupo_neoadj', grupo: 'Percurso oncológico', label: 'Reunião de grupo → início da neoadjuvância', de: 'neoDecisao', ate: 'neoInicio' },
+  { id: 'grupo_cirurgia', grupo: 'Percurso oncológico', label: 'Decisão de cirurgia no grupo → cirurgia', de: 'decisaoCirurgia', ate: 'cirurgia' },
+  { id: 'neoadj_cirurgia', grupo: 'Percurso oncológico', label: 'Fim da neoadjuvância → cirurgia', de: 'neoFim', ate: 'cirurgia' },
+  { id: 'cirurgia_grupo', grupo: 'Percurso oncológico', label: 'Cirurgia → reunião de grupo pós-operatória', de: 'cirurgia', ate: 'grupoPosOp' },
+  { id: 'grupo_adjuvancia', grupo: 'Percurso oncológico', label: 'Reunião de grupo pós-operatória → início da adjuvância', de: 'adjDecisao', ate: 'adjInicio' },
+  { id: 'consulta_cirurgia', grupo: 'Percurso oncológico', label: '1.ª consulta → cirurgia (percurso completo)', de: 'primeiraConsulta', ate: 'cirurgia' },
+  { id: 'diagnostico_ultima', grupo: 'Follow-up', label: 'Diagnóstico → última consulta (tempo de follow-up)', de: 'diagnostico', ate: 'ultimaConsulta' }
 ];
 
 export function intervalo(pc, iv) {

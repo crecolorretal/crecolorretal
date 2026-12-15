@@ -20,7 +20,8 @@ export const ACOES_DECISAO = {
 // Itens acrescentados em versões novas: entram nas listas mesmo que já tenham sido editadas em Definições.
 export const NOVOS_ITENS = {
   decisao: ['Oncologia (adjuvância)', 'Follow-up', 'Watch & wait'],
-  tipoExame: ['Retoscopia / colonoscopia']
+  tipoExame: ['Retoscopia / colonoscopia'],
+  origemEstudo: ['Reunião de grupo']
 };
 
 const INFO_DOMICILIO = `<p><strong>No dia antes da cirurgia</strong></p>
@@ -65,7 +66,7 @@ export function defaultConfig() {
         'Drenagem de abcesso perianal', 'Exérese de quisto pilonidal', 'Exérese de condilomas', 'Reparação de prolapso rectal', 'Outra'],
       tipoExame: ['Colonoscopia (com biópsias)', 'Análises e marcadores (CEA)', 'Revisão de lâminas', 'TC TAP', 'RM pélvica', 'Consentimento', 'LIC', 'Retoscopia / colonoscopia', 'Ecoendoscopia retal', 'Colonografia por TC', 'PET-TC', 'Avaliação cardiológica', 'Outro'],
       motivoConsulta: ['Rectorragias', 'Alteração do trânsito intestinal', 'Anemia ferropénica', 'PSOF positiva (rastreio)', 'Lesão em colonoscopia', 'Achado em TC', 'Dor abdominal', 'Emagrecimento', 'Tenesmo / dor anal', 'Suboclusão / oclusão'],
-      origemEstudo: ['Consulta externa', 'Rastreio (PSOF)', 'Centro de saúde', 'Gastrenterologia', 'Urgência', 'Outro hospital', 'Outra'],
+      origemEstudo: ['Consulta externa', 'Reunião de grupo', 'Rastreio (PSOF)', 'Centro de saúde', 'Gastrenterologia', 'Urgência', 'Outro hospital', 'Outra'],
       tipoAdmissao: ['Convencional', 'Ambulatório'],
       prioridade: ['Normal', 'Prioritário', 'Muito prioritário'],
       estadoLIC: ['Ativa', 'Sem LIC', 'Transferido (vale)', 'Readmitido'],
@@ -73,7 +74,6 @@ export function defaultConfig() {
       decisao: ['Cirurgia', 'Neoadjuvância', 'Exames', 'Remarcar', 'Oncologia (adjuvância)', 'Follow-up', 'Watch & wait', 'QT paliativa', 'Vigilância', 'Cuidados paliativos', 'Outra'],
       intuito: ['Curativo', 'Paliativo', 'Neoadjuvante', 'Adjuvante'],
       tipoNeoadj: ['TNT', 'QRT longa', 'RT curta', 'QT'],
-      presencial: ['Presencial', 'Não presencial'],
       tipoSala: ['M', 'T', 'MT'],
       local: ['Bloco Central', 'UCA'],
       producao: ['Normal', 'Adicional'],
@@ -192,7 +192,8 @@ export function demoData(uid, td, addDays, nextWeekday) {
   ];
   for (const [dx, pat, origem, diasConsulta, motivo, exames] of estudos) {
     const id = uid();
-    out.estudo.push({ id, processo: proc(), nome: nome(), idade: String(55 + Math.floor(rnd() * 30)), dataConsulta: addDays(td, -diasConsulta), motivo, origem, medicoId: med, tipoPatologia: pat, suspeita: dx, notas: '', alerta: '', estado: 'Em estudo', rgoId: '', motivoSaida: '' });
+    const tri = addDays(td, -diasConsulta - 6 - (diasConsulta % 9)), ped = addDays(tri, -2 - (diasConsulta % 5));
+    out.estudo.push({ id, processo: proc(), nome: nome(), idade: String(55 + Math.floor(rnd() * 30)), dataPedidoConsulta: ped, dataTriagem: tri, dataConsulta: addDays(td, -diasConsulta), motivo, origem, medicoId: med, tipoPatologia: pat, suspeita: dx, notas: '', alerta: '', estado: 'Em estudo', rgoId: '', motivoSaida: '' });
     let ordem = 1;
     for (const [tipo, [estado, p, m, r, resultado]] of Object.entries(exames)) {
       out.exames.push({ id: uid(), estudoId: id, tipo, estado, ordem: ordem++, dataPedido: p ? addDays(td, -p) : '', dataMarcada: estado === 'marcado' ? addDays(td, -m) : (m ? addDays(td, -m) : ''), dataRealizado: r ? addDays(td, -r) : '', resultado });
@@ -206,7 +207,7 @@ export function demoData(uid, td, addDays, nextWeekday) {
     out.rgo.push({
       id: uid(), processo: proc(), nome: nome(), tipo: i === 3 ? 'Pós-operatório' : '1.ª discussão', diagnostico: dx,
       dataGrupo: i < 5 ? (past ? addDays(rgoNext, -7) : rgoNext) : (i === 5 ? addDays(rgoNext, 7) : ''),
-      presencial: i % 3 === 0 ? 'Presencial' : 'Não presencial', pedidoExames: i > 5,
+      pedidoExames: i > 5,
       exames: { tc: i > 4, rmn: dx.includes('recto'), colono: i === 7, outro: false, outroTxt: '' },
       datasPedido: {}, datasExame: {}, notas: i === 6 ? 'Aguarda RM pélvica' : '', status: 'Espera', decisao: '', intuito: '',
       relatorio: '', relatorioFeito: false, consultaMarcada: false, historico: ''
@@ -330,14 +331,15 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
     });
     if (!ficha.ceaDx) ficha.ceaDxData = '';
     const eid = uid();
-    out.estudo.push({ id: eid, fase: 'inicial', processo, nome: nm, idade: String(idade), dataConsulta: consulta, motivo: pick(['Rectorragias', 'Anemia ferropénica', 'PSOF positiva (rastreio)', 'Alteração do trânsito intestinal', 'Lesão em colonoscopia']), origem: pick(['Rastreio (PSOF)', 'Centro de saúde', 'Gastrenterologia', 'Consulta externa']), medicoId: '', tipoPatologia: loc, suspeita: dxTxt, ...dxCampos, notas: '', alerta: '', estado: 'Concluído', rgoId: '', motivoSaida: neo ? 'Neoadjuvância' : 'Cirurgia', dataGrupo: grupo1 });
+    const triagem = addDays(consulta, -bx(4, 28)), pedidoC = addDays(triagem, -bx(1, 9));
+    out.estudo.push({ id: eid, fase: 'inicial', processo, nome: nm, idade: String(idade), dataPedidoConsulta: cx(0.9) ? pedidoC : '', dataTriagem: cx(0.92) ? triagem : '', dataConsulta: consulta, motivo: pick(['Rectorragias', 'Anemia ferropénica', 'PSOF positiva (rastreio)', 'Alteração do trânsito intestinal', 'Lesão em colonoscopia']), origem: pick(['Rastreio (PSOF)', 'Centro de saúde', 'Gastrenterologia', 'Consulta externa']), medicoId: '', tipoPatologia: loc, suspeita: dxTxt, ...dxCampos, notas: '', alerta: '', estado: 'Concluído', rgoId: '', motivoSaida: neo ? 'Neoadjuvância' : 'Cirurgia', dataGrupo: grupo1 });
     const exs = [['Colonoscopia (com biópsias)', diag], ['Revisão de lâminas', addDays(consulta, between(2, 8))], ['TC TAP', addDays(estad, -between(0, 6))], ['Análises e marcadores (CEA)', addDays(consulta, between(1, 5))]];
     if (loc !== 'Cólon') exs.push(['RM pélvica', estad]);
     else exs[2][1] = estad;
     exs.push(['Consentimento', addDays(estad, between(0, 4))], ['LIC', addDays(estad, between(0, 4))]);
     exs.forEach(([tipo, d], k) => out.exames.push({ id: uid(), estudoId: eid, tipo, estado: 'realizado', ordem: k + 1, dataPedido: addDays(consulta, k ? 0 : -20), dataMarcada: '', dataRealizado: d, resultado: '' }));
     const rgo1 = uid();
-    out.rgo.push({ id: rgo1, processo, nome: nm, tipo: '1.ª discussão', diagnostico: `${dxTxt} c${T}${Nn === 'N0' ? 'N0' : 'N+'}`, ...dxCampos, dataGrupo: grupo1, presencial: 'Não presencial', pedidoExames: true, exames: { tc: true, rmn: loc !== 'Cólon', colono: true, outro: false, outroTxt: '' }, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: neo ? 'Neoadjuvância' : 'Cirurgia', intuito: neo ? 'Neoadjuvante' : 'Curativo', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', estudoId: eid, discussoes: [disc(grupo1, neo ? 'Neoadjuvância' : 'Cirurgia', neo ? 'Neoadjuvante' : 'Curativo', '1.ª discussão')] });
+    out.rgo.push({ id: rgo1, processo, nome: nm, tipo: '1.ª discussão', diagnostico: `${dxTxt} c${T}${Nn === 'N0' ? 'N0' : 'N+'}`, ...dxCampos, dataGrupo: grupo1, pedidoExames: true, exames: { tc: true, rmn: loc !== 'Cólon', colono: true, outro: false, outroTxt: '' }, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: neo ? 'Neoadjuvância' : 'Cirurgia', intuito: neo ? 'Neoadjuvante' : 'Curativo', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', estudoId: eid, discussoes: [disc(grupo1, neo ? 'Neoadjuvância' : 'Cirurgia', neo ? 'Neoadjuvante' : 'Curativo', '1.ª discussão')] });
     out.estudo[out.estudo.length - 1].rgoId = rgo1;
     let cir;
     if (neo) {
@@ -358,7 +360,7 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
       rec.dataGrupo = grupoNeo; rec.reestId = rid;
       out.neoadj.push(rec);
       const rgo2 = uid();
-      out.rgo.push({ id: rgo2, processo, nome: nm, tipo: 'Pós-neoadjuvância', diagnostico: rec.diagnostico + ' após neoadjuvância', dataGrupo: grupoNeo, presencial: 'Não presencial', pedidoExames: false, exames: { tc: true, rmn: true, colono: true, outro: false, outroTxt: '' }, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: 'Cirurgia', intuito: 'Curativo', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', estudoId: rid, neoadjId: rec.id, discussoes: [disc(grupoNeo, 'Cirurgia', 'Curativo', 'Pós-neoadjuvância')] });
+      out.rgo.push({ id: rgo2, processo, nome: nm, tipo: 'Pós-neoadjuvância', diagnostico: rec.diagnostico + ' após neoadjuvância', dataGrupo: grupoNeo, pedidoExames: false, exames: { tc: true, rmn: true, colono: true, outro: false, outroTxt: '' }, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: 'Cirurgia', intuito: 'Curativo', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', estudoId: rid, neoadjId: rec.id, discussoes: [disc(grupoNeo, 'Cirurgia', 'Curativo', 'Pós-neoadjuvância')] });
       cir = addDays(grupoNeo, between(14, 35));
     } else cir = addDays(grupo1, between(16, 48));
     if (cir > addDays(td, -40)) cir = addDays(td, -between(40, 70));
@@ -433,7 +435,7 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
     const estadio = estadioTNM(pT, pN, M);
     const adj = (/^III/.test(estadio) || (estadio === 'IIB' || estadio === 'IIC')) && !obitoPosOp;
     const grupoPos = addDays(cir, between(14, 28));
-    if (!obitoPosOp) out.rgo.push({ id: uid(), processo, nome: nm, tipo: 'Pós-operatório', diagnostico: `${op.hPrefixo}${pT}${pN}${M} — estádio ${estadio || '—'}`, dataGrupo: grupoPos, presencial: 'Não presencial', pedidoExames: false, exames: { tc: false, rmn: false, colono: false, outro: false, outroTxt: '' }, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: adj ? 'Oncologia (adjuvância)' : 'Follow-up', intuito: adj ? 'Adjuvante' : '', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', operadoId: op.id, discussoes: [disc(grupoPos, adj ? 'Oncologia (adjuvância)' : 'Follow-up', adj ? 'Adjuvante' : '', 'Pós-operatório')] });
+    if (!obitoPosOp) out.rgo.push({ id: uid(), processo, nome: nm, tipo: 'Pós-operatório', diagnostico: `${op.hPrefixo}${pT}${pN}${M} — estádio ${estadio || '—'}`, dataGrupo: grupoPos, pedidoExames: false, exames: { tc: false, rmn: false, colono: false, outro: false, outroTxt: '' }, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: adj ? 'Oncologia (adjuvância)' : 'Follow-up', intuito: adj ? 'Adjuvante' : '', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', operadoId: op.id, discussoes: [disc(grupoPos, adj ? 'Oncologia (adjuvância)' : 'Follow-up', adj ? 'Adjuvante' : '', 'Pós-operatório')] });
     const lam = { 0: 0.015, I: 0.02, II: 0.04, III: 0.09, IV: 0.32 }[(estadio || 'II').replace(/[ABC]$/, '')] || 0.05;
     const tDeath = obitoPosOp ? null : exp(lam);
     const tRec = obitoPosOp ? null : exp(lam * 1.4);
@@ -460,7 +462,7 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
     if (dEv && cx(0.8) && addDays(dEv, 12) < td) {
       const dg = addDays(dEv, bx(5, 12));
       const dec = fu.dataObito && fu.dataObito < addDays(dg, 120) ? 'Cuidados paliativos' : px(['Cirurgia', 'QT paliativa', 'QT paliativa']);
-      out.rgo.push({ id: uid(), processo, nome: nm, tipo: 'Recidiva', diagnostico: `${dxTxt} — ${fu.recidivaLocal ? 'recidiva local' : 'metástases'}`, dataGrupo: dg, presencial: 'Não presencial', pedidoExames: false, exames: {}, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: dec, intuito: dec === 'Cirurgia' ? 'Curativo' : 'Paliativo', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', discussoes: [disc(dg, dec, dec === 'Cirurgia' ? 'Curativo' : 'Paliativo', 'Recidiva')] });
+      out.rgo.push({ id: uid(), processo, nome: nm, tipo: 'Recidiva', diagnostico: `${dxTxt} — ${fu.recidivaLocal ? 'recidiva local' : 'metástases'}`, dataGrupo: dg, pedidoExames: false, exames: {}, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: dec, intuito: dec === 'Cirurgia' ? 'Curativo' : 'Paliativo', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', discussoes: [disc(dg, dec, dec === 'Cirurgia' ? 'Curativo' : 'Paliativo', 'Recidiva')] });
     }
     if (fu.recidivaLocal || fu.metastases) fu.recidivaTratamento = cx(0.85) ? (fu.dataObito ? px(['Quimioterapia paliativa', 'Cuidados de suporte']) : px(['Cirurgia com intenção curativa', 'Quimioterapia (± cirurgia depois)', 'Quimioterapia paliativa', 'Ablação ou radioterapia local'])) : '';
     if (i === 7 && !fu.dataObito) Object.assign(fu, { segundoPrimario: true, segundoPrimarioData: addDays(cir, 540), segundoPrimarioLocal: 'Próstata' });
@@ -481,10 +483,10 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
       distanciaMA: k ? '4' : '5', cT: 'cT3', cN: 'cN1', cM: 'cM0', mrf: 'Livre', mrEmvi: 'Não', peso: k ? '64' : '79', altura: k ? '158' : '174', ecog: '0', charlson: k ? ['diabetes'] : [], charlsonNenhuma: !k, anticoag: 'Não',
       tabagismo: 'Ex-fumador', apresentacao: 'Eletiva', ceaDx: k ? '3.1' : '6.4', ceaDxData: addDays(ini, -36), ras: '', braf: '', glLaterais: 'Não', notas: '' });
     const rgo1 = uid(), rgo2 = uid(), neoId = uid();
-    out.rgo.push({ id: rgo1, processo, nome: nm, tipo: '1.ª discussão', diagnostico: dx + ' cT3N+', dxTipo: 'Adenocarcinoma', dxLocal: 'Recto inferior', dataGrupo: addDays(ini, -20), presencial: 'Não presencial', pedidoExames: false, exames: {}, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: 'Neoadjuvância', intuito: 'Neoadjuvante', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', discussoes: [disc(addDays(ini, -20), 'Neoadjuvância', 'Neoadjuvante', '1.ª discussão')] });
+    out.rgo.push({ id: rgo1, processo, nome: nm, tipo: '1.ª discussão', diagnostico: dx + ' cT3N+', dxTipo: 'Adenocarcinoma', dxLocal: 'Recto inferior', dataGrupo: addDays(ini, -20), pedidoExames: false, exames: {}, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: 'Neoadjuvância', intuito: 'Neoadjuvante', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', discussoes: [disc(addDays(ini, -20), 'Neoadjuvância', 'Neoadjuvante', '1.ª discussão')] });
     out.neoadj.push({ id: neoId, processo, nome: nm, diagnostico: dx + ' cT3N+', dxTipo: 'Adenocarcinoma', dxLocal: 'Recto inferior', dataDecisao: addDays(ini, -20), rgoId: rgo1, notas: '', tipo: 'TNT', rt: true, rtTipo: 'Longa (QRT, 50,4 Gy em 28 fr.)', rtDose: '50.4', rtFracoes: '28', rtInicio: ini, rtFim: addDays(ini, 38),
       qt: true, qtEsquema: 'CAPOX', qtCiclos: '6', qtInicio: addDays(ini, 52), qtFim: fimNeo, dataInicio: ini, dataFim: fimNeo, dataGrupo: grupo, reestId: '', cumprimento: 'Completa como planeado', toxicidade: 'Grau 1–2' });
-    out.rgo.push({ id: rgo2, processo, nome: nm, tipo: 'Pós-neoadjuvância', diagnostico: dx + ' após TNT — resposta clínica completa', dataGrupo: grupo, presencial: 'Presencial', pedidoExames: false, exames: {}, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: 'Watch & wait', intuito: '', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', neoadjId: neoId, discussoes: [disc(grupo, 'Watch & wait', '', 'Pós-neoadjuvância')] });
+    out.rgo.push({ id: rgo2, processo, nome: nm, tipo: 'Pós-neoadjuvância', diagnostico: dx + ' após TNT — resposta clínica completa', dataGrupo: grupo, pedidoExames: false, exames: {}, datasPedido: {}, datasExame: {}, notas: '', status: 'Realizado', decisao: 'Watch & wait', intuito: '', relatorio: '', relatorioFeito: true, consultaMarcada: true, historico: '', neoadjId: neoId, discussoes: [disc(grupo, 'Watch & wait', '', 'Pós-neoadjuvância')] });
     const ult = addDays(td, -(k ? 150 : 40));
     out.followup.push({ id: uid(), processo, nome: nm, operadoId: '', dataCir: '', cirurgia: '', diagnostico: dx, status: 'Vivo sem doença', dataUltimaConsulta: ult, proximaConsulta: addDays(ult, 90),
       recidivaLocal: false, dataRecidivaLocal: '', metastases: false, dataMetastases: '', localMetastases: [], dataObito: '', causaObito: '', adjuvancia: 'Não indicada', adjEsquema: '', adjInicio: '', adjFim: '', dataConsultaOncologia: '', dataDecisaoAdj: '',

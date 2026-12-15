@@ -38,7 +38,7 @@ function PorMarcar({ q }) {
       ${rows.map((r) => html`<li class="row" key=${r.id}>
         <div class="row-main">
           <${Pt} processo=${r.processo} nome=${r.nome} />
-          <div class="row-meta"><${Chip}>${r.tipo}<//><span class="muted">pedido ${fmt(new Date(r.createdAt), 'dm')}</span>${r.presencial === 'Presencial' && html`<${Chip} tone="info">presencial<//>`}<${ExamChips} r=${r} /></div>
+          <div class="row-meta"><${Chip}>${r.tipo}<//><span class="muted">pedido ${fmt(new Date(r.createdAt), 'dm')}</span><${ExamChips} r=${r} /></div>
           <p class="row-dx">${r.diagnostico}</p>
           <${InlineText} value=${r.notas} placeholder="Notas" multiline onCommit=${(v) => update('rgo', r.id, { notas: v })} />
         </div>
@@ -60,7 +60,6 @@ function Reuniao({ q }) {
   const semDecisao = q.semdecisao === '1';
   const data = q.data || D.nextRgo();
   const rows = (semDecisao ? D.rgoSemDecisao() : D.rgoNaData(data)).sort((a, b) => (a.dataGrupo || '').localeCompare(b.dataGrupo || '') || String(a.nome).localeCompare(b.nome));
-  const presenciais = rows.filter((r) => r.presencial === 'Presencial').length;
   const decididos = rows.filter((r) => r.decisao).length;
   const setData = (d) => setQuery({ data: d, semdecisao: '' });
 
@@ -72,13 +71,13 @@ function Reuniao({ q }) {
     if (await confirmDialog(`Tirar ${r.nome} da reunião de ${fmt(r.dataGrupo, 'dm')}? Volta para «Por marcar».`, { ok: 'Desmarcar' })) update('rgo', r.id, { dataGrupo: '', consultaMarcada: false });
   };
   const imprimir = () => {
-    const body = printHeader('Reunião de grupo oncológico', fmt(data, 'long')) + htmlTable(['Processo', 'Nome', 'Tipo', 'Diagnóstico', 'Consulta', 'Decisão'], rows.map((r) => [r.processo, r.nome, r.tipo, r.diagnostico, r.presencial, r.decisao ? `${r.decisao}${r.intuito ? ' (' + r.intuito + ')' : ''}` : '']));
+    const body = printHeader('Reunião de grupo oncológico', fmt(data, 'long')) + htmlTable(['Processo', 'Nome', 'Tipo', 'Diagnóstico', 'Decisão'], rows.map((r) => [r.processo, r.nome, r.tipo, r.diagnostico, r.decisao ? `${r.decisao}${r.intuito ? ' (' + r.intuito + ')' : ''}` : '']));
     printHtml(body, { title: `RGO ${fmt(data, 'dmY')}` });
   };
   const email = () => sendEmail({
     to: D.emailsSecretariado(),
     subject: `Consulta de grupo ${fmt(data, 'dm')}`,
-    html: `<p>Doentes da reunião de grupo de ${escapeHtml(fmt(data, 'long'))}:</p><ul>${rows.map((r) => `<li>${escapeHtml(r.processo)}, ${escapeHtml(r.nome)}${r.presencial === 'Presencial' ? ' — <strong>consulta presencial</strong>' : ''}</li>`).join('')}</ul>`
+    html: `<p>Doentes da reunião de grupo de ${escapeHtml(fmt(data, 'long'))}:</p><ul>${rows.map((r) => `<li>${escapeHtml(r.processo)}, ${escapeHtml(r.nome)}</li>`).join('')}</ul>`
   });
 
   return html`
@@ -91,7 +90,7 @@ function Reuniao({ q }) {
       </div>`}
       <${Check} checked=${semDecisao} onChange=${(v) => setQuery({ semdecisao: v ? '1' : '' })} label=${`Sem decisão registada (${D.rgoSemDecisao().length})`} />
       <span class="grow"></span>
-      <span class="count">${rows.length} doentes · ${presenciais} presenciais · ${decididos} decididos</span>
+      <span class="count">${rows.length} doentes · ${decididos} decididos</span>
       ${!semDecisao && rows.length > 0 && html`<${Btn} kind="ghost" small icon="print" onClick=${imprimir}>Imprimir<//><${Btn} kind="ghost" small icon="mail" onClick=${email}>Enviar ao secretariado<//>`}
       <${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarRgo(semDecisao ? 'Grupo - sem decisao' : 'Grupo ' + data, rows)} />
     </div>
@@ -105,7 +104,6 @@ function Reuniao({ q }) {
           <${InlineText} value=${r.notas} placeholder="Notas" multiline onCommit=${(v) => update('rgo', r.id, { notas: v })} />
         </div>
         <div class="row-side">
-          <${Select} value=${r.presencial} options=${choices('presencial')} onChange=${(v) => update('rgo', r.id, { presencial: v })} />
           ${r.decisao ? html`<button type="button" class="decision" onClick=${() => openDialog(DecisionDialog, { id: r.id })}><${Icon} name="check" size=${16} /><span><strong>${r.decisao}</strong>${r.intuito && html`<small>${r.intuito}</small>`}</span></button>`
             : html`<${Btn} kind="primary" small onClick=${() => openDialog(DecisionDialog, { id: r.id })}>Registar decisão<//>`}
           <${Check} checked=${r.relatorioFeito} onChange=${(v) => update('rgo', r.id, { relatorioFeito: v })} label="Relatório feito" />
