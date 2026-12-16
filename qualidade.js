@@ -12,7 +12,8 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 export const AREAS = [
   { key: 'ficha', label: 'Ficha do doente', sub: 'demografia, condição, estadiamento clínico' },
   { key: 'neoadj', label: 'Neoadjuvância', sub: 'esquemas, datas, cumprimento, toxicidade' },
-  { key: 'cirurgia', label: 'Registo operatório', sub: 'ASA, ICD-10, complicações, reinternamento, estoma' },
+  { key: 'cirurgia', label: 'Registo operatório', sub: 'ASA, ICD-10, abordagem, anastomose, estoma, perfuração' },
+  { key: 'internamento', label: 'Internamento', sub: 'complicações, Clavien-Dindo, alta, transfusão, reinternamento' },
   { key: 'histologia', label: 'Histologia', sub: 'pTNM, gânglios, margens, qualidade da peça' },
   { key: 'followup', label: 'Follow-up', sub: 'consultas, adjuvância, função intestinal, óbitos' }
 ];
@@ -64,16 +65,23 @@ function checksNeoadj(n) {
 }
 
 function checksCirurgia(o) {
-  const t = today();
   const falta = D.registoEmFalta(o);
-  const c = [['ASA', falta.includes('ASA')], ['Abordagem', falta.includes('abordagem')], ['ICD-10-PCS', falta.includes('ICD-10')], ['Clavien-Dindo', falta.includes('Clavien-Dindo')], ['Tratamento das complicações', falta.includes('tratamento das complicações')],
-    ['Duração', vazio(o.duracao)], ['Transfusão', vazio(o.transfusao)]];
-  if (o.dataCir && o.dataCir < addDays(t, -2)) c.push(['Data da alta', vazio(o.dataAlta)]);
+  const c = [['ASA', falta.includes('ASA')], ['Abordagem', falta.includes('abordagem')], ['ICD-10-PCS', falta.includes('ICD-10')], ['Duração', vazio(o.duracao)]];
   if (o.oncologico) c.push(['Anastomose', vazio(o.anastomose)], ['Estoma', vazio(o.estoma)], ['Perfuração do tumor/peça', vazio(o.perfuracao)]);
-  if (o.dataAlta && addDays(o.dataAlta, 30) <= t) c.push(['Reinternamento a 30 dias', vazio(o.reinternamento30)]);
-  if (o.compDeiscencia) c.push(['Grau ISREC da deiscência', vazio(o.deiscenciaGrau)]);
   const est = D.estomaInfo(o);
   if (est && est.aberto && est.diasAberto > 180) c.push(['Encerramento do estoma (aberto há > 6 meses)', true]);
+  return c.map(([campo, falta]) => ({ campo, falta }));
+}
+
+// Registado no Internamento. Enquanto o doente está internado, só conta o tratamento das complicações já registadas.
+function checksInternamento(o) {
+  const t = today();
+  const falta = D.internamentoEmFalta(o);
+  const internado = D.estaInternado(o);
+  const c = [['Clavien-Dindo', falta.includes('Clavien-Dindo')], ['Tratamento das complicações', falta.includes('tratamento das complicações')], ['Data da alta', falta.includes('data da alta')]];
+  if (!internado) c.push(['Transfusão', vazio(o.transfusao)]);
+  if (o.dataAlta && addDays(o.dataAlta, 30) <= t) c.push(['Reinternamento a 30 dias', vazio(o.reinternamento30)]);
+  if (o.compDeiscencia) c.push(['Grau ISREC da deiscência', vazio(o.deiscenciaGrau)]);
   return c.map(([campo, falta]) => ({ campo, falta }));
 }
 
@@ -129,6 +137,7 @@ export function dadosEmFalta() {
   const t = today();
   for (const o of list('operados', (x) => x.dataCir && x.dataCir <= t)) {
     add('cirurgia', { processo: o.processo, nome: o.nome, data: o.dataCir, sub: o.cirurgia, abrir: { tipo: 'cirurgia', id: o.id } }, checksCirurgia(o));
+    add('internamento', { processo: o.processo, nome: o.nome, data: o.dataCir, sub: o.cirurgia, abrir: { tipo: 'internamento', id: o.id } }, checksInternamento(o));
     if (o.oncologico) add('histologia', { processo: o.processo, nome: o.nome, data: o.dataCir, sub: o.cirurgia, abrir: { tipo: 'histologia', id: o.id } }, checksHistologia(o));
   }
   for (const f of list('followup')) add('followup', { processo: f.processo, nome: f.nome, data: f.dataCir || f.wwInicio, abrir: { tipo: 'followup', id: f.id } }, checksFollowup(f));
@@ -176,7 +185,7 @@ export function alertasAtencao() {
   push('warn', D.posOpPendentes().length, (n) => `${plural(n, 'cirurgia', 'cirurgias')} já feitas por registar no Pós-operatório`, 'posop');
   push('warn', list('operados', (o) => o.oncologico && !D.temHistologia(o) && o.dataCir && diffDays(o.dataCir, t) > 30).length, (n) => `${plural(n, 'histologia', 'histologias')} por registar há mais de 30 dias`, 'histologia');
   push('warn', list('operados', (o) => { const e = D.estomaInfo(o); return e && e.aberto && e.diasAberto > 180; }).length, (n) => `${plural(n, 'estoma temporário aberto', 'estomas temporários abertos')} há mais de 6 meses`, 'dados?tab=cirurgia&campo=' + encodeURIComponent('Encerramento do estoma (aberto há > 6 meses)'));
-  push('warn', list('operados', (o) => Array.isArray(o.complicacoes) && o.complicacoes.some((e) => !cdEvento(e))).length, (n) => `${plural(n, 'cirurgia', 'cirurgias')} com complicações sem o tratamento indicado (Clavien-Dindo incompleto)`, 'dados?tab=cirurgia&campo=' + encodeURIComponent('Tratamento das complicações'));
+  push('warn', list('operados', (o) => Array.isArray(o.complicacoes) && o.complicacoes.some((e) => !cdEvento(e))).length, (n) => `${plural(n, 'cirurgia', 'cirurgias')} com complicações sem o tratamento indicado (Clavien-Dindo incompleto)`, 'dados?tab=internamento&campo=' + encodeURIComponent('Tratamento das complicações'));
   push('warn', list('followup', D.fuEmAtraso).length, (n) => `${plural(n, 'consulta de follow-up', 'consultas de follow-up')} em atraso`, 'followup?tab=atraso');
   push('warn', list('salas', (s) => s.data > t && s.data <= semana && D.doentesDaSala(s.id).length === 0).length, (n) => `${plural(n, 'sala', 'salas')} da próxima semana sem doentes`, 'bloco');
   push('warn', list('lista', (e) => e.status === 'Adiado' && !e.salaId).length, (n) => `${plural(n, 'doente adiado', 'doentes adiados')} à espera de nova data`, 'lista?estado=Adiado');

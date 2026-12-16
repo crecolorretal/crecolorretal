@@ -1,10 +1,10 @@
 // Complicações pós-operatórias, uma a uma, com Clavien-Dindo e CCI calculados pelo tratamento.
 // Usado no Internamento e no Registo operatório.
 import { html, useState } from '../../vendor/ui.js';
-import { get, uid } from '../store.js';
-import { Field, Select, DateInput, Input, Btn, Chip, Check, Modal, toast, openDialog } from '../ui/kit.js';
+import { get, uid, update } from '../store.js';
+import { Field, Select, DateInput, Input, Btn, Chip, Check, Seg, Modal, toast, openDialog } from '../ui/kit.js';
 import { COMP_CAT, compCat, cdEvento, flagsEvento, cciDe, cdMaior, COMP_RAPIDAS, CLAVIEN, CLAVIEN_LABEL, clavienGrave, CAUSA_OBITO, curtoEvento } from '../clinico.js';
-import { diffDays, fmt, today } from '../dates.js';
+import { diffDays, fmt, today, addDays } from '../dates.js';
 import * as D from '../domain.js';
 import { Reops } from './cirurgia.js';
 
@@ -111,7 +111,7 @@ export function validarComplicacoes(st, obito, dataCir) {
   return '';
 }
 
-// Diálogo rápido (Internamento): complicações e reintervenções de uma cirurgia.
+// Diálogo do Internamento: alta, reinternamento, transfusão, complicações e reintervenções de uma cirurgia.
 export function ComplicacoesDialog({ close, id, tipoNovo }) {
   const o = get('operados', id);
   const fu = D.followupDe(o.processo);
@@ -122,26 +122,52 @@ export function ComplicacoesDialog({ close, id, tipoNovo }) {
   });
   const setSt = (n) => setSt0({ ...n, reops: acertarReops(n.complicacoes, n.reops) });
   const [obito, setObito] = useState({ data: fu?.dataObito || today(), causa: fu?.causaObito || 'Complicação pós-operatória' });
+  const [f, setF] = useState(() => ({ dataAlta: o.dataAlta || '', transfusao: o.transfusao || '', transfusaoUnidades: o.transfusaoUnidades || '', reinternamento30: o.reinternamento30 || '',
+    reinternamentoData: o.reinternamentoData || '', reinternamentoMotivo: o.reinternamentoMotivo || '', reinternamentoAlta: o.reinternamentoAlta || '' }));
+  const sf = (k) => (v) => setF({ ...f, [k]: v });
   const save = () => {
     const erro = validarComplicacoes(st, obito, o.dataCir);
     if (erro) return toast(erro, 'warn');
+    if (f.dataAlta && f.dataAlta < o.dataCir) return toast('A data da alta é anterior à da cirurgia.', 'warn');
+    if (f.reinternamento30 === 'Sim' && !f.reinternamentoData) return toast('Indica a data do reinternamento.', 'warn');
+    if (f.reinternamento30 === 'Sim' && f.dataAlta && f.reinternamentoData < f.dataAlta) return toast('O reinternamento é anterior à alta.', 'warn');
+    if (f.reinternamentoAlta && f.reinternamentoAlta < f.reinternamentoData) return toast('A alta do reinternamento é anterior ao reinternamento.', 'warn');
+    if (f.reinternamento30 === 'Sim' && !f.dataAlta) return toast('Para registar um reinternamento, indica primeiro a data da alta.', 'warn');
+    const reint = f.reinternamento30 === 'Sim';
+    const extra = { ...f, ...(reint ? {} : { reinternamentoData: '', reinternamentoMotivo: '', reinternamentoAlta: '' }), ...(f.transfusao === 'Sim' ? {} : { transfusaoUnidades: '' }),
+      reinternadoAtivo: reint && !!f.reinternamentoData && !f.reinternamentoAlta && f.reinternamentoData >= addDays(today(), -30) };
+    const patch = {};
+    for (const [k, v] of Object.entries(extra)) if (JSON.stringify(v ?? '') !== JSON.stringify(o[k] ?? '')) patch[k] = v;
+    if (Object.keys(patch).length) update('operados', id, patch);
     const rec = D.guardarComplicacoes(id, st);
     if (rec?.clavien === 'V') D.registarObito(o.processo, o.nome, obito.data, obito.causa, id);
     const falta = st.complicacoes.filter((e) => !cdEvento(e)).length;
-    toast(falta ? `Guardado. Falta o tratamento em ${falta} ${falta === 1 ? 'complicação' : 'complicações'}.` : `Guardado: Clavien-Dindo ${rec?.clavien === '0' ? 'sem complicações' : CLAVIEN_LABEL[rec?.clavien] || '—'}.`, falta ? 'warn' : 'ok');
+    toast(falta ? `Guardado. Falta o tratamento em ${falta} ${falta === 1 ? 'complicação' : 'complicações'}.` : `Guardado: ${rec?.clavien === '0' ? 'sem complicações' : rec?.clavien ? 'Clavien-Dindo ' + (CLAVIEN_LABEL[rec.clavien] || rec.clavien) : 'complicações por registar'}.`, falta ? 'warn' : 'ok');
     close(true);
   };
-  const dp = o.dataCir ? diffDays(o.dataCir, today()) : null;
+  const internado = D.estaInternado(o);
+  const dp = o.dataCir ? diffDays(o.dataCir, f.dataAlta || today()) : null;
   const temReop = st.reops.length > 0;
-  return html`<${Modal} title="Complicações e reintervenções" size="xl" onClose=${() => close(false)} footer=${html`
+  return html`<${Modal} title="Internamento: complicações e alta" size="xl" onClose=${() => close(false)} footer=${html`
       <span class="foot-note">O Clavien-Dindo do doente é o grau mais alto das complicações; o CCI soma todas.</span>
       <${Btn} kind="ghost" onClick=${() => close(false)}>Cancelar<//><${Btn} kind="primary" onClick=${save}>Guardar<//>`}>
-    <p class="dialog-pt"><strong>${o.processo}</strong> ${o.nome}<br /><span class="muted">${o.cirurgia}${o.dataCir ? ` · ${fmt(o.dataCir, 'dmY')}${dp !== null && !o.dataAlta ? ` (D${dp})` : ''}` : ''}</span></p>
+    <p class="dialog-pt"><strong>${o.processo}</strong> ${o.nome}<br /><span class="muted">${o.cirurgia} · ${fmt(o.dataCir, 'dmY')}${internado && !f.dataAlta ? ` (D${dp})` : ''}</span></p>
+    <h3 class="form-sec">Complicações até à alta e aos 30 dias</h3>
     <${ComplicacoesEditor} eventos=${st.complicacoes} onChange=${(v) => setSt({ ...st, complicacoes: v, semComplicacoes: v.length ? false : st.semComplicacoes })} dataCir=${o.dataCir} />
     <${ResumoComplicacoes} st=${st} setSt=${setSt} obito=${obito} setObito=${setObito} />
     <h3 class="form-sec">Reintervenções</h3>
     ${!temReop && html`<p class="muted small">Quando escolhes um tratamento cirúrgico (reoperação, drenagem cirúrgica, desbridamento no bloco…), a reintervenção é acrescentada aqui para completares a cirurgia e o código ICD-10-PCS.</p>`}
     <${Reops} reops=${st.reops} onChange=${(v) => setSt0({ ...st, reops: v })} />
+    <h3 class="form-sec">Alta, transfusão e reinternamento</h3>
+    <div class="form-grid form-grid-4">
+      <${Field} label="Data da alta" hint=${f.dataAlta ? `${diffDays(o.dataCir, f.dataAlta)} dias de internamento` : internado ? 'Ainda internado' : ''}><${DateInput} value=${f.dataAlta} onChange=${sf('dataAlta')} /><//>
+      <${Field} label="Transfusão (até 30 dias)"><${Seg} small value=${f.transfusao} onChange=${sf('transfusao')} options=${['Sim', 'Não']} /><//>
+      ${f.transfusao === 'Sim' ? html`<${Field} label="Unidades de concentrado eritrocitário" className="span-2"><${Input} value=${f.transfusaoUnidades} onInput=${sf('transfusaoUnidades')} inputmode="numeric" /><//>` : html`<span class="span-2"></span>`}
+      <${Field} label="Reinternamento até 30 dias após a alta"><${Seg} small value=${f.reinternamento30} onChange=${sf('reinternamento30')} options=${['Sim', 'Não']} /><//>
+      ${f.reinternamento30 === 'Sim' && html`<${Field} label="Data do reinternamento"><${DateInput} value=${f.reinternamentoData} onChange=${sf('reinternamentoData')} /><//>
+        <${Field} label="Alta do reinternamento"><${DateInput} value=${f.reinternamentoAlta} onChange=${sf('reinternamentoAlta')} /><//>
+        <${Field} label="Motivo" className="span-4"><${Input} value=${f.reinternamentoMotivo} onInput=${sf('reinternamentoMotivo')} placeholder="ex.: desidratação por ileostomia de alto débito" /><//>`}
+    </div>
   <//>`;
 }
 

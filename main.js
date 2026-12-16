@@ -34,6 +34,7 @@ const PERCURSO = [
   { path: 'preop', label: 'Pré-operatório', icon: 'clipboard', count: () => D.preopPendentes().length, view: PreOpView, alert: true },
   { path: 'bloco', label: 'Bloco operatório', icon: 'scalpel', count: () => list('lista', (e) => e.salaId && (D.salaOf(e)?.data || '') > today()).length, view: BlocoView },
   { path: 'posop', label: 'Pós-operatório', icon: 'check', count: () => D.posOpPendentes().length, view: PosOpView, alert: true },
+  { path: 'internamento', label: 'Internamento', icon: 'bed', view: InternamentoView, count: () => D.internados().length + D.operadosInternados().length },
   { path: 'histologia', label: 'Histologia', icon: 'flask', count: () => list('operados', (o) => o.histologiaPendente).length, view: HistologiaView },
   { path: 'followup', label: 'Follow-up', icon: 'clock', count: () => list('followup', D.fuEmAtraso).length, view: FollowupView, alert: true }
 ];
@@ -42,7 +43,6 @@ const APOIO = [
   { path: 'doentes', label: 'Doentes', icon: 'note', view: DoentesView },
   { path: 'dados', label: 'Dados em falta', icon: 'filter', view: DadosView },
   { path: 'secretariado', label: 'Secretariado', icon: 'desk', view: SecretariadoView, count: () => list('tarefas', (t) => t.destino === 'secretariado' && !t.feito).length },
-  { path: 'internamento', label: 'Internamento', icon: 'bed', view: InternamentoView, count: () => D.internados().length + D.operadosInternados().length },
   { path: 'textos', label: 'Textos e documentos', icon: 'text', view: TextosView },
   { path: 'ferramentas', label: 'Ferramentas', icon: 'tool', view: FerramentasView },
   { path: 'equipa', label: 'Equipa', icon: 'people', view: EquipaView },

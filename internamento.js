@@ -1,15 +1,14 @@
 // Internamento: os operados entram sozinhos no dia da cirurgia (depois de confirmada) e saem com a alta.
 // Aqui registam-se as complicações (com Clavien-Dindo automático), as reintervenções e os reinternamentos.
-import { html, useState } from '../../vendor/ui.js';
+import { html, useState, useEffect } from '../../vendor/ui.js';
 import { list, get, insert, update, remove, choices } from '../store.js';
-import { useDB, PageHead, Btn, Pt, Chip, Check, Empty, Modal, Field, Input, TextArea, DateInput, Select, Seg, openDialog, toast, confirmDialog, PtLinks, InlineText, printHtml, printHeader, htmlTable, Search, Icon } from '../ui/kit.js';
-import { today, fmt, diffDays } from '../dates.js';
+import { useDB, useRoute, useLocal, go, Tabs, PageHead, Btn, Pt, Chip, Check, Empty, Modal, Field, Input, TextArea, DateInput, Select, Seg, openDialog, toast, confirmDialog, PtLinks, InlineText, printHtml, printHeader, htmlTable, Search, Icon } from '../ui/kit.js';
+import { today, fmt, diffDays, addDays } from '../dates.js';
 import * as D from '../domain.js';
-import { cdEvento, curtoEvento, CLAVIEN_LABEL, abordagemTexto } from '../clinico.js';
-import { C, folha, descarregar, ExcelBtn, colsDoente } from '../listas-excel.js';
+import { cdEvento, curtoEvento, CLAVIEN_LABEL, abordagemTexto, pcsTexto } from '../clinico.js';
+import { C, folha, descarregar, ExcelBtn, colsDoente, exportarOperados, exportarReops } from '../listas-excel.js';
 import { abrirComplicacoes, CdChip } from './complicacoes.js';
 import { abrirRegisto } from './cirurgia.js';
-import { Outcome } from './posop.js';
 
 function InternForm({ close, id }) {
   const cur = id ? get('internamento', id) : null;
@@ -150,48 +149,121 @@ function exportarTudo(ops, outros, altas) {
   toast(`Excel descarregado: ${ops.length} operados e ${outros.length} outros internamentos.`);
 }
 
+// Linha de um operado (separadores «Altas e anteriores» e «Complicações»).
+function OperadoLinha({ o }) {
+  const ev = D.eventosDe(o);
+  const cci = D.cciDoOperado(o);
+  const falta = D.internamentoEmFalta(o);
+  return html`<li class=${'row' + (falta.length ? ' row-warn' : '')} key=${o.id}>
+    <div class="row-main">
+      <${Pt} processo=${o.processo} nome=${o.nome} sub=${D.subDoente(o.processo, o.idade)} />
+      <p class="row-dx">${o.cirurgia || o.cirTipo}<span class="muted"> · ${fmt(o.dataCir, 'dmY')}${o.dataAlta ? ` · alta ${fmt(o.dataAlta, 'dm')} (${diffDays(o.dataCir, o.dataAlta)} d)` : D.estaInternado(o) ? ` · internado (D${diffDays(o.dataCir, today())})` : ''}</span></p>
+      <div class="row-meta">
+        ${(o.clavien || ev.length > 0) && html`<${CdChip} cd=${o.clavien} prefixo="Clavien-Dindo" />`}
+        ${cci !== null && cci > 0 && html`<${Chip}>CCI ${String(cci).replace('.', ',')}<//>`}
+        ${ev.map((e) => { const cd = cdEvento(e); return html`<${Chip} tone=${cd && !['I', 'II'].includes(cd) ? 'risk' : 'warn'}>${curtoEvento(e).toLowerCase()}${e.tratamento ? '' : ' · tratamento?'}${cd ? ' · ' + cd : ''}<//>`; })}
+        ${(o.reops || []).length > 0 && html`<${Chip} tone="risk">${(o.reops || []).length} ${(o.reops || []).length === 1 ? 'reintervenção' : 'reintervenções'}<//>`}
+        ${o.reinternamento30 === 'Sim' && html`<${Chip} tone="risk">reinternamento${o.reinternamentoMotivo ? ': ' + o.reinternamentoMotivo.toLowerCase() : ''}<//>`}
+        ${o.transfusao === 'Sim' && html`<${Chip} tone="warn">transfusão<//>`}
+        ${falta.length > 0 && html`<span class="muted small">Em falta: ${falta.join(', ')}</span>`}
+      </div>
+    </div>
+    <div class="row-actions">
+      <${Btn} kind=${falta.length ? 'primary' : 'ghost'} small icon="edit" onClick=${() => abrirComplicacoes(o.id)}>Complicações e alta<//>
+      <${PtLinks} processo=${o.processo} />
+    </div>
+  </li>`;
+}
+
+function ReopRow({ r }) {
+  return html`<li class="row" key=${r.id}>
+    <div class="row-main">
+      <${Pt} processo=${r.o.processo} nome=${r.o.nome} />
+      <p class="row-dx">${r.cirurgia || 'Reintervenção'}<span class="muted"> · ${r.data ? fmt(r.data, 'dmY') : 'sem data'}${r.data ? ` (D${diffDays(r.o.dataCir, r.data)} pós-op)` : ''}</span></p>
+      <div class="row-meta">${r.motivo && html`<${Chip} tone="risk">${r.motivo}<//>`}<span class="muted small">após ${r.o.cirurgia} de ${fmt(r.o.dataCir, 'dmy')}</span>${(r.pcs || []).length > 0 && html`<span class="muted small mono">${pcsTexto(r.pcs)}</span>`}</div>
+    </div>
+    <div class="row-actions"><${Btn} kind="ghost" small icon="edit" onClick=${() => abrirComplicacoes(r.o.id)}>Complicações e alta<//></div>
+  </li>`;
+}
+
 export function InternamentoView() {
   useDB();
-  const [altas, setAltas] = useState(false);
-  const [busca, setBusca] = useState('');
+  const { q } = useRoute();
+  const tab = ['internados', 'anteriores', 'complicacoes', 'reintervencoes'].includes(q.tab) ? q.tab : 'internados';
+  const [busca, setBusca] = useState(q.q || '');
+  useEffect(() => { if (q.q !== undefined) setBusca(q.q); }, [q.q]);
+  const [periodo, setPeriodo] = useLocal('int-periodo', '90');
+  const periodoAtivo = q.periodo || periodo;
   const m = (...x) => D.matches(busca, ...x);
-  const pendentes = altas ? [] : D.posOpPendentes().filter((e) => e.tipoAdmissao !== 'Ambulatório' && m(e.processo, e.nome, e.cirurgia));
-  const ops = (altas ? D.operadosComAltaRecente() : D.operadosInternados()).filter((o) => m(o.processo, o.nome, o.cirurgia, o.cama));
-  const outros = list('internamento', (i) => (altas ? i.alta : !i.alta) && m(i.processo, i.nome, i.motivo, i.cirurgia))
-    .sort((a, b) => altas ? (b.dataAlta || '').localeCompare(a.dataAlta || '') : String(a.enfermaria).localeCompare(String(b.enfermaria)) || (Number(a.cama) || 0) - (Number(b.cama) || 0));
-  const comComp = ops.filter((o) => o.clavien && o.clavien !== '0').length;
+  const pend = D.posOpPendentes().filter((e) => e.tipoAdmissao !== 'Ambulatório');
+  const internados = D.operadosInternados();
+  const desde = periodoAtivo === 'todos' ? '' : addDays(today(), -Number(periodoAtivo));
+  const noPeriodo = (o) => o.dataCir && o.dataCir <= today() && (!desde || o.dataCir >= desde);
+  const ops = internados.filter((o) => m(o.processo, o.nome, o.cirurgia, o.cama));
+  const anteriores = list('operados', (o) => noPeriodo(o) && !D.estaInternado(o) && m(o.processo, o.nome, o.cirurgia, o.diagnostico)).sort((a, b) => b.dataCir.localeCompare(a.dataCir));
+  const comComp = list('operados', (o) => noPeriodo(o) && ((o.clavien && o.clavien !== '0') || D.eventosDe(o).length > 0) && m(o.processo, o.nome, o.cirurgia)).sort((a, b) => b.dataCir.localeCompare(a.dataCir));
+  const reops = list('operados', noPeriodo).flatMap((o) => (o.reops || []).map((r) => ({ ...r, o }))).filter((r) => m(r.o.processo, r.o.nome, r.cirurgia, r.motivo)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  const outros = list('internamento', (i) => !i.alta && m(i.processo, i.nome, i.motivo, i.cirurgia)).sort((a, b) => String(a.enfermaria).localeCompare(String(b.enfermaria)) || (Number(a.cama) || 0) - (Number(b.cama) || 0));
+  const outrosAlta = list('internamento', (i) => i.alta && (!desde || (i.dataAlta || '') >= desde) && m(i.processo, i.nome, i.motivo)).sort((a, b) => (b.dataAlta || '').localeCompare(a.dataAlta || ''));
+  const emFalta = anteriores.filter((o) => D.internamentoEmFalta(o).length).length;
+  const comCompInt = ops.filter((o) => o.clavien && o.clavien !== '0').length;
   const imprimir = () => printHtml(printHeader('Doentes internados', fmt(today(), 'longY'))
     + htmlTable(['Cama', 'Processo', 'Nome', 'Dia', 'Cirurgia', 'Complicações', 'Plano'], ops.map((o) => [`${o.enfermaria || ''} ${o.cama || ''}`, o.processo, o.nome, `D${diffDays(o.dataCir, today())}`, o.cirurgia, D.complicacoesResumo(o), o.plano || '']))
     + (outros.length ? htmlTable(['Cama', 'Processo', 'Nome', 'Dia', 'Motivo / cirurgia', 'ATB', 'Plano'], outros.map((i) => [`${i.enfermaria} ${i.cama}`, i.processo, i.nome, `D${diffDays(i.dataInt, today())}`, [i.motivo, i.cirurgia].filter(Boolean).join(' / '), i.atb, i.plano])) : ''), { title: 'Internados' });
+  const exportar = () => {
+    if (tab === 'internados') return exportarTudo(ops, outros, false);
+    if (tab === 'anteriores') return exportarTudo(anteriores, outrosAlta, true);
+    if (tab === 'complicacoes') return exportarOperados('Complicacoes', comComp, { histologia: false });
+    return exportarReops('Reintervencoes', reops);
+  };
+  const tabs = [
+    { value: 'internados', label: 'Internados', n: internados.length + list('internamento', (i) => !i.alta).length },
+    { value: 'anteriores', label: 'Altas e anteriores', n: emFalta || null },
+    { value: 'complicacoes', label: 'Complicações', n: comComp.length },
+    { value: 'reintervencoes', label: 'Reintervenções', n: reops.length }
+  ];
+  const lista = (rows, render, vazio) => (rows.length === 0 ? html`<${Empty} icon="check" title=${vazio} />` : html`<ul class="rows">${rows.slice(0, 400).map(render)}</ul>`);
   return html`<div>
-    <${PageHead} title="Internamento" sub=${altas ? 'Altas dos últimos 60 dias' : `${ops.length} ${ops.length === 1 ? 'operado internado' : 'operados internados'}${comComp ? ` (${comComp} com complicações)` : ''} · ${outros.length} ${outros.length === 1 ? 'outro internamento' : 'outros internamentos'}`}>
-      <${Btn} kind="ghost" icon="print" onClick=${imprimir} disabled=${!ops.length && !outros.length}>Imprimir lista<//>
+    <${PageHead} title="Internamento" sub="Do dia da cirurgia à alta: complicações (Clavien-Dindo automático), reintervenções, alta e reinternamentos">
+      ${tab === 'internados' && html`<${Btn} kind="ghost" icon="print" onClick=${imprimir} disabled=${!ops.length && !outros.length}>Imprimir lista<//>`}
       <${Btn} kind="ghost" icon="bed" onClick=${() => openDialog(ReinternarDialog)}>Reinternamento<//>
       <${Btn} kind="primary" icon="plus" onClick=${() => openDialog(InternForm)}>Novo internamento<//>
     <//>
-    <div class="toolbar"><${Search} value=${busca} onInput=${setBusca} /><${Check} checked=${altas} onChange=${setAltas} label="Ver altas" /><span class="grow"></span><${ExcelBtn} small disabled=${!ops.length && !outros.length} onClick=${() => exportarTudo(ops, outros, altas)} /></div>
-    ${pendentes.length > 0 && html`<section class="panel pend-cir">
-      <header class="panel-head"><h2>Cirurgias por confirmar</h2><span class="muted small">confirma se foram operados: passam logo para os internados</span></header>
-      <ul class="rows">${pendentes.map((e) => html`<${Outcome} e=${e} key=${e.id} />`)}</ul>
-    </section>`}
-    <h2 class="sec-title">${altas ? 'Operados com alta' : 'Operados internados'}</h2>
-    ${ops.length === 0 ? html`<${Empty} icon="bed" title=${altas ? 'Sem altas de operados nos últimos 60 dias' : 'Sem operados internados'}>${altas ? '' : 'Os doentes entram aqui no dia da cirurgia, depois de confirmada em «Cirurgias por confirmar» ou no Pós-operatório.'}<//>`
-      : html`<ul class="beds">${ops.map((o) => html`<${OperadoCard} o=${o} altas=${altas} key=${o.id} />`)}</ul>`}
-    <h2 class="sec-title">${altas ? 'Outros internamentos com alta' : 'Outros internamentos'}</h2>
-    ${outros.length === 0 ? html`<p class="muted small">${altas ? 'Sem altas registadas.' : 'Sem outros doentes internados. Usa «Novo internamento» para doentes não operados (estudo, tratamento conservador, transferências).'}</p>` : html`<ul class="beds">${outros.map((i) => {
-      const dia = diffDays(i.dataInt, today());
-      return html`<li class="bed" key=${i.id}>
-        <div class="bed-top"><span class="bed-n">${i.enfermaria} <strong>${i.cama || '—'}</strong></span><span class="muted">${altas ? 'alta ' + fmt(i.dataAlta, 'dm') : 'D' + dia}</span></div>
-        <${Pt} processo=${i.processo} nome=${i.nome} sub=${[i.idade && i.idade + ' anos', i.sexo].filter(Boolean).join(' · ')} />
-        <p class="row-dx">${i.motivo}${i.cirurgia && html`<span class="muted"> — ${i.cirurgia}</span>`}</p>
-        <div class="row-meta">${i.tipoAdmissao === 'Urgente' && html`<${Chip} tone="warn">urgente<//>`}${i.reinternamento && html`<${Chip} tone="risk">reinternamento<//>`}${i.atb && html`<${Chip} tone="info">${i.atb}<//>`}</div>
-        <${InlineText} value=${i.plano} placeholder="Plano" multiline onCommit=${(v) => update('internamento', i.id, { plano: v })} />
-        <div class="bed-actions">
-          <${Btn} kind="quiet" small icon="edit" title="Editar" onClick=${() => openDialog(InternForm, { id: i.id })} />
-          ${!altas && html`<${Btn} kind="ghost" small onClick=${() => { update('internamento', i.id, { alta: true, dataAlta: today(), estadoAlta: i.estadoAlta || 'Domicílio' }); toast('Alta registada.'); }}>Dar alta hoje<//>`}
-          <${PtLinks} processo=${i.processo} />
-        </div>
-      </li>`;
-    })}</ul>`}
+    <${Tabs} value=${tab} onChange=${(v) => go('internamento', { tab: v })} tabs=${tabs} />
+    <div class="toolbar">
+      <${Search} value=${busca} onInput=${setBusca} />
+      ${tab !== 'internados' && html`<${Select} value=${periodoAtivo} onChange=${(v) => { setPeriodo(v); if (q.periodo) go('internamento', { tab }); }} options=${[{ value: '30', label: 'Operados nos últimos 30 dias' }, { value: '90', label: 'Últimos 3 meses' }, { value: '365', label: 'Último ano' }, { value: 'todos', label: 'Todos' }]} />`}
+      <span class="grow"></span>
+      <${ExcelBtn} small onClick=${exportar} />
+    </div>
+    ${tab === 'internados' && html`
+      ${pend.length > 0 && html`<a class="callout small callout-link" href="#/posop"><${Icon} name="route" /><span><strong>${pend.length} ${pend.length === 1 ? 'cirurgia por registar' : 'cirurgias por registar'}</strong> no Pós-operatório. Depois de registadas como «Operado», os doentes passam para aqui sozinhos.</span><${Icon} name="right" size=${16} /></a>`}
+      <h2 class="sec-title">Operados internados <span class="muted small">${ops.length}${comCompInt ? ` · ${comCompInt} com complicações` : ''}</span></h2>
+      ${ops.length === 0 ? html`<${Empty} icon="bed" title="Sem operados internados">Os doentes entram aqui no dia da cirurgia, quando ela é registada no Pós-operatório, e saem com a alta.<//>`
+        : html`<ul class="beds">${ops.map((o) => html`<${OperadoCard} o=${o} key=${o.id} />`)}</ul>`}
+      <h2 class="sec-title">Outros internamentos <span class="muted small">${outros.length}</span></h2>
+      ${outros.length === 0 ? html`<p class="muted small">Sem outros doentes internados. Usa «Novo internamento» para doentes não operados (estudo, tratamento conservador, transferências).</p>` : html`<ul class="beds">${outros.map((i) => html`<${OutroCard} i=${i} key=${i.id} />`)}</ul>`}`}
+    ${tab === 'anteriores' && html`
+      <p class="muted small pad-b">Operados que já não estão internados (alta, ambulatório ou óbito). Aqui completas complicações tardias até aos 30 dias, reintervenções, a data da alta e reinternamentos.</p>
+      ${lista(anteriores, (o) => html`<${OperadoLinha} o=${o} key=${o.id} />`, 'Sem operados neste período')}
+      ${outrosAlta.length > 0 && html`<h2 class="sec-title">Outros internamentos com alta</h2><ul class="beds">${outrosAlta.slice(0, 60).map((i) => html`<${OutroCard} i=${i} altas key=${i.id} />`)}</ul>`}`}
+    ${tab === 'complicacoes' && lista(comComp, (o) => html`<${OperadoLinha} o=${o} key=${o.id} />`, 'Sem complicações registadas neste período')}
+    ${tab === 'reintervencoes' && lista(reops, (r) => html`<${ReopRow} r=${r} key=${r.id} />`, 'Sem reintervenções neste período')}
   </div>`;
+}
+
+function OutroCard({ i, altas }) {
+  const dia = diffDays(i.dataInt, today());
+  return html`<li class="bed">
+    <div class="bed-top"><span class="bed-n">${i.enfermaria} <strong>${i.cama || '—'}</strong></span><span class="muted">${altas ? 'alta ' + fmt(i.dataAlta, 'dm') : 'D' + dia}</span></div>
+    <${Pt} processo=${i.processo} nome=${i.nome} sub=${[i.idade && i.idade + ' anos', i.sexo].filter(Boolean).join(' · ')} />
+    <p class="row-dx">${i.motivo}${i.cirurgia && html`<span class="muted"> — ${i.cirurgia}</span>`}</p>
+    <div class="row-meta">${i.tipoAdmissao === 'Urgente' && html`<${Chip} tone="warn">urgente<//>`}${i.reinternamento && html`<${Chip} tone="risk">reinternamento<//>`}${i.atb && html`<${Chip} tone="info">${i.atb}<//>`}</div>
+    ${!altas && html`<${InlineText} value=${i.plano} placeholder="Plano" multiline onCommit=${(v) => update('internamento', i.id, { plano: v })} />`}
+    <div class="bed-actions">
+      <${Btn} kind="quiet" small icon="edit" title="Editar" onClick=${() => openDialog(InternForm, { id: i.id })} />
+      ${!altas && html`<${Btn} kind="ghost" small onClick=${() => { update('internamento', i.id, { alta: true, dataAlta: today(), estadoAlta: i.estadoAlta || 'Domicílio' }); toast('Alta registada.'); }}>Dar alta hoje<//>`}
+      <${PtLinks} processo=${i.processo} />
+    </div>
+  </li>`;
 }

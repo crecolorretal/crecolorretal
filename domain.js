@@ -328,17 +328,16 @@ export const internados = () => list('internamento', (i) => !i.alta);
 // ── Operados no internamento: entram no dia da cirurgia e saem com a alta ──
 // Só os reinternamentos abertos no Internamento (os registados no registo operatório são históricos).
 export const estaReinternado = (o) => !!o.reinternadoAtivo && !o.reinternamentoAlta;
-export function operadosInternados() {
+const morreuApos = (o) => { const fu = followupDe(o.processo); return !!(fu?.dataObito && fu.dataObito >= o.dataCir); };
+// Internado: desde o dia da cirurgia até à alta (sem ambulatório, óbitos nem cirurgias com mais de 120 dias sem alta).
+export function estaInternado(o) {
   const t = today();
-  const limite = addDays(t, -120);
-  return list('operados', (o) => {
-    if (!o.dataCir || o.dataCir > t) return false;
-    const fu = followupDe(o.processo);
-    const morreu = !!(fu?.dataObito && fu.dataObito >= o.dataCir);
-    if (morreu) return false;
-    if (estaReinternado(o)) return o.reinternamentoData <= t;
-    return !o.dataAlta && o.tipoAdmissao !== 'Ambulatório' && o.dataCir >= limite;
-  }).sort((a, b) => String(a.enfermaria || '').localeCompare(String(b.enfermaria || '')) || (Number(a.cama) || 999) - (Number(b.cama) || 999) || a.dataCir.localeCompare(b.dataCir));
+  if (!o || !o.dataCir || o.dataCir > t || morreuApos(o)) return false;
+  if (estaReinternado(o)) return o.reinternamentoData <= t;
+  return !o.dataAlta && o.tipoAdmissao !== 'Ambulatório' && o.dataCir >= addDays(t, -120);
+}
+export function operadosInternados() {
+  return list('operados', estaInternado).sort((a, b) => String(a.enfermaria || '').localeCompare(String(b.enfermaria || '')) || (Number(a.cama) || 999) - (Number(b.cama) || 999) || a.dataCir.localeCompare(b.dataCir));
 }
 export const operadosComAltaRecente = (dias = 60) => list('operados', (o) => (o.dataAlta && o.dataAlta >= addDays(today(), -dias)) || (o.reinternamentoAlta && o.reinternamentoAlta >= addDays(today(), -dias)))
   .sort((a, b) => String(b.reinternamentoAlta || b.dataAlta).localeCompare(String(a.reinternamentoAlta || a.dataAlta)));
@@ -685,8 +684,18 @@ export function registoEmFalta(o) {
   if (!o.asa) f.push('ASA');
   if (!o.abordagem) f.push('abordagem');
   if (!(o.pcs || []).length) f.push('ICD-10');
-  if (!o.clavien) f.push('Clavien-Dindo');
+  return f;
+}
+
+// O que falta do internamento (registado no Internamento, depois do registo operatório).
+// Enquanto o doente está internado, a alta e o Clavien-Dindo ainda não são «falta».
+export function internamentoEmFalta(o) {
+  const f = [];
+  if (!o || !o.dataCir) return f;
+  const internado = estaInternado(o);
+  if (!o.clavien && !internado) f.push('Clavien-Dindo');
   if (Array.isArray(o.complicacoes) && o.complicacoes.some((e) => !cdEvento(e))) f.push('tratamento das complicações');
+  if (!o.dataAlta && !internado && o.tipoAdmissao !== 'Ambulatório' && !morreuApos(o)) f.push('data da alta');
   return f;
 }
 

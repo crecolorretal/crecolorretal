@@ -9,12 +9,14 @@ import { FichaDialog } from './doentes.js';
 import { NeoadjDialog } from './neoadj.js';
 import { abrirRegisto, abrirHistologia } from './cirurgia.js';
 import { FollowupDialog } from './followup.js';
+import { abrirComplicacoes } from './complicacoes.js';
 
 export function abrirCompletar(l) {
   const a = l.abrir || {};
   if (a.tipo === 'ficha') return openDialog(FichaDialog, { processo: l.processo, nome: l.nome });
   if (a.tipo === 'neoadj') return openDialog(NeoadjDialog, { id: a.id });
   if (a.tipo === 'cirurgia') return abrirRegisto(a.id);
+  if (a.tipo === 'internamento') return abrirComplicacoes(a.id);
   if (a.tipo === 'histologia') return abrirHistologia(a.id);
   if (a.tipo === 'followup') return openDialog(FollowupDialog, { id: a.id });
 }

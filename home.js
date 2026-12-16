@@ -42,11 +42,12 @@ function Route() {
     { n: D.rgoPorMarcar().length, label: 'Por marcar no grupo', sub: 'sem data de reunião', href: 'rgo', q: { tab: 'marcar' } },
     { n: D.rgoNaData(rgo).length, label: 'Reunião de grupo', sub: fmt(rgo, 'wd'), href: 'rgo', q: { tab: 'reuniao' } },
     { n: list('neoadj', D.neoEmCurso).length, label: 'Em neoadjuvância', sub: 'em tratamento', href: 'neoadjuvancia' },
-    { n: D.reestAtivos().length, label: 'Reestadiamento', sub: 'exames após neoadjuvância', href: 'reestadiamento' },
+    { n: D.reestAtivos().length, label: 'Rees\u00ADtadia\u00ADmento', sub: 'exames após neoadjuvância', href: 'reestadiamento' },
     { n: D.ativosNaLista().filter((e) => !e.salaId).length, label: 'Lista de espera', sub: 'sem bloco marcado', href: 'lista' },
     { n: D.preopPendentes().length, label: 'Pré-operatório', sub: `por completar (${config().preopSemanas || 4} sem.)`, href: 'preop' },
     { n: list('lista', (e) => { const s = D.salaOf(e); return s && s.data > t && s.data <= lim; }).length, label: 'Bloco', sub: 'próximas 2 semanas', href: 'bloco' },
     { n: D.posOpPendentes().length, label: 'Pós-operatório', sub: 'por registar', href: 'posop', alert: true },
+    { n: D.operadosInternados().length, label: 'Internamento', sub: 'operados internados', href: 'internamento' },
     { n: list('operados', (o) => o.histologiaPendente).length, label: 'Histologia', sub: 'a aguardar', href: 'histologia' },
     { n: list('followup', D.fuEmAtraso).length, label: 'Follow-up', sub: 'consultas em atraso', href: 'followup', q: { tab: 'atraso' }, alert: true }
   ];

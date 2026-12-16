@@ -19,7 +19,7 @@ export const ACOES_DECISAO = {
 
 // Itens acrescentados em versões novas: entram nas listas mesmo que já tenham sido editadas em Definições.
 // Muda a cada atualização entregue: aparece no fundo do menu e no ecrã de entrada.
-export const VERSAO_APP = '15/12/2026 · 2';
+export const VERSAO_APP = '16/12/2026';
 
 export const NOVOS_ITENS = {
   decisao: ['Oncologia (adjuvância)', 'Follow-up', 'Watch & wait'],
