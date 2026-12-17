@@ -89,12 +89,14 @@ function Reuniao({ q }) {
         ${data !== D.nextRgo() && html`<${Btn} kind="ghost" small onClick=${() => setQuery({ data: '' })}>Próxima reunião<//>`}
       </div>`}
       <${Check} checked=${semDecisao} onChange=${(v) => setQuery({ semdecisao: v ? '1' : '' })} label=${`Sem decisão registada (${D.rgoSemDecisao().length})`} />
+      ${!semDecisao && html`<${Btn} kind="ghost" small icon="plus" onClick=${() => openDialog(RgoForm, { preset: { dataGrupo: data } })}>${data < today() ? 'Acrescentar doente discutido' : 'Acrescentar doente'}<//>`}
       <span class="grow"></span>
       <span class="count">${rows.length} doentes · ${decididos} decididos</span>
       ${!semDecisao && rows.length > 0 && html`<${Btn} kind="ghost" small icon="print" onClick=${imprimir}>Imprimir<//><${Btn} kind="ghost" small icon="mail" onClick=${email}>Enviar ao secretariado<//>`}
       <${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarRgo(semDecisao ? 'Grupo - sem decisao' : 'Grupo ' + data, rows)} />
     </div>
-    ${rows.length === 0 ? html`<${Empty} icon="group" title=${semDecisao ? 'Todas as decisões estão registadas' : `Sem doentes para ${fmt(data, 'long')}`}>${semDecisao ? '' : 'Marca doentes em «Por marcar».'}<//>` : html`
+    ${!semDecisao && data < today() && html`<p class="callout small"><${Icon} name="undo" /><span>Reunião que já passou. Para registar o que foi decidido, usa «Acrescentar doente discutido»: ao guardar, registas logo a decisão.</span></p>`}
+    ${rows.length === 0 ? html`<${Empty} icon="group" title=${semDecisao ? 'Todas as decisões estão registadas' : `Sem doentes para ${fmt(data, 'long')}`}>${semDecisao ? '' : data < today() ? 'Acrescenta os doentes que foram discutidos nesta reunião.' : 'Marca doentes em «Por marcar».'}<//>` : html`
     <ul class="rows">
       ${rows.map((r) => html`<li class=${'row' + (r.decisao ? ' row-done' : '')} key=${r.id}>
         <div class="row-main">

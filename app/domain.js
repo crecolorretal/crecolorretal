@@ -33,6 +33,16 @@ export const nextRgo = (from = today(), inclusive = true) => nextWeekday(config(
 export const nextPreop = (from = today(), inclusive = true) => nextWeekday(config().preopWeekday, from, inclusive);
 export const rgoOptions = (n = 6, offsetWeeks = 0) => Array.from({ length: n }, (_, i) => addDays(nextRgo(), (i + offsetWeeks) * 7));
 
+// Acontecimentos «antigos» (registo do passado): mais de 30 dias antes de hoje.
+// Não geram tarefas para o secretariado nem entram sozinhos na próxima reunião.
+export const DIAS_RECENTE = 30;
+export const antigo = (d) => !!d && d < addDays(today(), -DIAS_RECENTE);
+// Datas das reuniões de grupo à volta de uma data (para escolher a reunião em que um doente foi discutido).
+export function reunioesDesde(ref, n = 8) {
+  const ini = nextWeekday(config().rgoWeekday, ref || today(), true);
+  return Array.from({ length: n }, (_, i) => addDays(ini, i * 7));
+}
+
 // ── Lista de espera ─────────────────────────────────────────────────────────
 export const isPrioritario = (e) => e.prioridade && e.prioridade !== 'Normal';
 
@@ -110,7 +120,7 @@ export function acaoDaDecisao(decisao, intuito) {
 }
 
 // Aplica a decisão do grupo. Devolve o que a interface deve perguntar a seguir.
-export function aplicarDecisao(rgo, { decisao, intuito, notas, tarefa, tipoNeoadj, examesPedidos = [], cirurgiaProposta = null }) {
+export function aplicarDecisao(rgo, { decisao, intuito, notas, tarefa, tipoNeoadj, examesPedidos = [], cirurgiaProposta = null, semTarefas = false }) {
   const acao = acaoDaDecisao(decisao, intuito);
   const est = estudoDoRgo(rgo);
   const lic = licDe(est);
@@ -162,7 +172,7 @@ export function aplicarDecisao(rgo, { decisao, intuito, notas, tarefa, tipoNeoad
     if (acao === 'oncologia') {
       const f = get('followup', fu.id);
       update('followup', fu.id, { adjuvancia: f.adjuvancia && f.adjuvancia !== 'Não indicada' ? f.adjuvancia : 'Proposta', dataDecisaoAdj: rgo.dataGrupo || today(), ativo: true });
-      insert('tarefas', { texto: `${config().equipa} – ${rgo.processo}, ${rgo.nome}: marcar consulta de Oncologia (decisão do grupo de ${dataTxt})`, destino: 'secretariado', feito: false, processo: rgo.processo });
+      if (!semTarefas) insert('tarefas', { texto: `${config().equipa} – ${rgo.processo}, ${rgo.nome}: marcar consulta de Oncologia (decisão do grupo de ${dataTxt})`, destino: 'secretariado', feito: false, processo: rgo.processo });
     } else {
       const f = get('followup', fu.id);
       if (!f.adjuvancia) update('followup', fu.id, { adjuvancia: 'Não indicada', ativo: true });
@@ -202,8 +212,9 @@ export function marcarBloco(listaId, salaId) {
   if (anterior) update('salas', anterior.id, { completo: false });
   const salaAntiga = anterior && anterior.id !== salaId ? anterior.id : null;
   const equipa = config().equipa;
-  if (e.agendado) tarefaSec(`${equipa} – ${e.processo}, ${e.nome}: reagendado para ${fmt(sala.data, 'wd')}`, e.processo);
-  else if (diffDays(today(), sala.data) < 8) tarefaSec(`${equipa} – ${e.processo}, ${e.nome}: adicionado ao bloco de ${fmt(sala.data, 'wd')}`, e.processo);
+  const futura = sala.data >= today();
+  if (e.agendado && futura) tarefaSec(`${equipa} – ${e.processo}, ${e.nome}: reagendado para ${fmt(sala.data, 'wd')}`, e.processo);
+  else if (futura && diffDays(today(), sala.data) < 8) tarefaSec(`${equipa} – ${e.processo}, ${e.nome}: adicionado ao bloco de ${fmt(sala.data, 'wd')}`, e.processo);
   const ordem = e.salaId === salaId && e.ordem ? e.ordem : String(doentesDaSala(salaId).filter((x) => x.id !== listaId).length + 1);
   update('lista', listaId, { salaId, status: 'Marcado', agendado: false, ordem });
   if (salaAntiga) renumerarSala(salaAntiga);
@@ -214,7 +225,7 @@ export function desmarcarBloco(listaId) {
   if (!e) return;
   const sala = salaOf(e);
   if (sala) update('salas', sala.id, { completo: false });
-  if (e.agendado && sala) tarefaSec(`${config().equipa} – ${e.processo}, ${e.nome}: desmarcado do bloco de ${fmt(sala.data, 'wd')}`, e.processo);
+  if (e.agendado && sala && sala.data >= today()) tarefaSec(`${config().equipa} – ${e.processo}, ${e.nome}: desmarcado do bloco de ${fmt(sala.data, 'wd')}`, e.processo);
   update('lista', listaId, { salaId: '', ordem: '', status: 'Adiado', agendado: false });
   if (sala) renumerarSala(sala.id);
 }
@@ -235,6 +246,27 @@ export function registarOperado(listaId, histologia) {
     principal: !!e.oncologico, hPrefixo: teveNeo ? 'yp' : 'p', listaId
   });
   remove('lista', listaId);
+  return rec;
+}
+
+// Cirurgia já feita registada diretamente (registo do passado, sem passar pela lista de espera).
+// Fica com a mesma forma de um registo vindo do bloco, para contar igual na estatística.
+export function criarOperado(d, sala = null) {
+  const processo = String(d.processo || '').trim();
+  const nome = cleanNome(d.nome);
+  const loc = ['Cólon', 'Recto', 'Canal anal'].includes(d.tipoPatologia) ? d.tipoPatologia : '';
+  garantirDoente(processo, nome, { dataNasc: d.dataNasc || '', localizacao: loc, segmento: d.dxLocal || '' });
+  const neo = list('neoadj', (n) => n.processo === processo && (!n.dataInicio || n.dataInicio <= d.dataCir));
+  const rec = insert('operados', {
+    processo, nome, idade: d.idade || idadeDe(processo), tipoPatologia: d.tipoPatologia || '', diagnostico: d.diagnostico || '', cirurgia: d.cirurgia || '',
+    dxTipo: d.dxTipo || '', dxLocal: d.dxLocal || '', cirTipo: d.cirTipo || '', abordagem: d.abordagem || '', convertida: !!d.convertida,
+    tipoAdmissao: d.tipoAdmissao || 'Convencional', oncologico: !!d.oncologico, dataLIC: d.dataLIC || '', notas: d.notas || '', ordem: d.ordem || '',
+    salaId: sala?.id || '', dataCir: sala?.data || d.dataCir, tipoSala: sala?.tipoSala || d.tipoSala || '', local: sala?.local || d.local || '', producao: sala?.producao || d.producao || '',
+    listaOrigem: d.listaOrigem || (d.tipoAdmissao === 'Ambulatório' ? 'Ambulatório' : 'Principal'), histologiaPendente: !!d.histologia, histologiaPronta: false, rgoId: d.rgoId || '',
+    principal: d.principal ?? !!d.oncologico, hPrefixo: neo.length ? 'yp' : 'p', urgente: !!d.urgente, listaId: '', retro: !!d.retro
+  });
+  // Já operado: o reestadiamento que ainda estivesse aberto termina.
+  for (const e of list('estudo', (x) => x.processo === processo && x.estado === 'Em estudo' && x.fase === 'reestadiamento')) update('estudo', e.id, { estado: 'Concluído', motivoSaida: 'Operado' });
   return rec;
 }
 
@@ -261,15 +293,17 @@ export function histologiaParaRgo(operadoId, dataGrupo) {
   const relatorio = `<p><strong>Cirurgia</strong> (${fmt(o.dataCir, 'dmY')}): ${esc(o.cirurgia || '—')}${abordagemTexto(o) && !/laparosc|robótic|abert/i.test(o.cirurgia || '') ? ', ' + esc(abordagemTexto(o).toLowerCase()) : ''}</p>`
     + `<p><strong>Pós-operatório:</strong> ${esc(complicacoesResumo(o) || 'sem dados')}</p>`
     + (h ? `<p><strong>Histologia:</strong> ${esc(h)}</p>` : '');
-  insert('rgo', novoRgo({ processo: o.processo, nome: o.nome, diagnostico: [o.diagnostico, tnmTexto(o)].filter(Boolean).join(' — '), tipo: 'Pós-operatório', notas: o.notas || '', dataGrupo, relatorio, operadoId }));
+  const r = insert('rgo', novoRgo({ processo: o.processo, nome: o.nome, diagnostico: [o.diagnostico, tnmTexto(o)].filter(Boolean).join(' — '), tipo: 'Pós-operatório', notas: o.notas || '', dataGrupo, relatorio, operadoId }));
   update('operados', operadoId, { histologiaPendente: false, histologiaPronta: true });
+  return r;
 }
 
 export function neoadjParaRgo(neoId, dataGrupo) {
   const n = get('neoadj', neoId);
   if (!n) return;
-  insert('rgo', novoRgo({ processo: n.processo, nome: n.nome, diagnostico: `${n.diagnostico} pós ${n.tipo || 'terapêutica'} neoadjuvante`, tipo: 'Pós-neoadjuvância', dataGrupo }));
+  const r = insert('rgo', novoRgo({ processo: n.processo, nome: n.nome, diagnostico: `${n.diagnostico} pós ${n.tipo || 'terapêutica'} neoadjuvante`, tipo: 'Pós-neoadjuvância', dataGrupo }));
   update('neoadj', neoId, { dataGrupo });
+  return r;
 }
 
 // Recidiva, metástases ou recrescimento no follow-up → nova discussão no grupo (tipo «Recidiva»).
@@ -478,7 +512,9 @@ export function estudoParaRgo(estudoId, { dataGrupo }) {
 }
 
 // Data em que o doente entra no grupo quando o estudo fica completo (Definições → Prazos).
-export function dataGrupoAutomatica() {
+// Se o acontecimento de referência for antigo (registo do passado), fica «Por marcar» para se indicar a reunião certa.
+export function dataGrupoAutomatica(ref = '') {
+  if (antigo(ref)) return '';
   return config().estudo.paraGrupo === 'pormarcar' ? '' : nextRgo(today(), false);
 }
 
@@ -487,7 +523,9 @@ export function verificarEstudo(estudoId) {
   const e = get('estudo', estudoId);
   if (!e || e.estado !== 'Em estudo') return null;
   if (!progressoEstudo(e).pronto) return null;
-  return estudoParaRgo(estudoId, { dataGrupo: dataGrupoAutomatica() });
+  const ref = examesDe(estudoId).filter((x) => x.estado === 'realizado').map((x) => x.dataRealizado).filter(Boolean).sort().pop() || e.dataConsulta;
+  const r = estudoParaRgo(estudoId, { dataGrupo: dataGrupoAutomatica(ref) });
+  return r && antigo(ref) ? { ...r, antigo: true, ref } : r;
 }
 
 export function estudoDoRgo(rgo) {
@@ -652,6 +690,8 @@ export function neoadjResumo(n) {
 // Em tratamento: ainda sem reestadiamento a decorrer nem grupo marcado.
 export function neoEmCurso(n) {
   if (n.dataGrupo) return false;
+  const fim = n.dataFim || datasNeoadj(n).dataFim;
+  if (fim && list('operados', (o) => o.processo === n.processo && o.dataCir && o.dataCir >= fim).length) return false;
   const r = n.reestId ? get('estudo', n.reestId) : null;
   return !(r && r.estado === 'Em estudo');
 }
@@ -904,9 +944,12 @@ export function automatizar() {
     if (progressoEstudo(e).pronto && verificarEstudo(e.id)) feito.push(`${e.nome}: reunião de grupo`);
   }
   const t = today();
-  for (const n of list('neoadj', (x) => !x.dataGrupo && !x.reestId)) {
+  const limite = addDays(t, -7 * ((Number(config().neoadj?.cirurgiaMaxSemanas) || 12) + 4));
+  for (const n of list('neoadj', (x) => !x.dataGrupo && !x.reestId && !x.retro)) {
     const fim = n.dataFim || datasNeoadj(n).dataFim;
-    if (fim && fim <= t && iniciarReestadiamento(n.id)) feito.push(`${n.nome}: reestadiamento`);
+    // Neoadjuvância antiga (já operado depois do fim, ou terminada há mais tempo do que o prazo da cirurgia): não abre reestadiamento.
+    if (!fim || fim > t || fim < limite || !neoEmCurso(n)) continue;
+    if (iniciarReestadiamento(n.id)) feito.push(`${n.nome}: reestadiamento`);
   }
   return feito;
 }
@@ -916,9 +959,11 @@ export function histologiaParaGrupoAuto(operadoId) {
   const o = get('operados', operadoId);
   if (!o || !o.oncologico || !o.histologiaPendente || !temHistologia(o)) return null;
   if (list('rgo', (r) => r.operadoId === operadoId && r.status !== 'Cancelado').length) return null;
-  const d = dataGrupoAutomatica();
-  histologiaParaRgo(operadoId, d);
-  return d || 'pormarcar';
+  // Antiga: resultado com mais de 30 dias, ou cirurgia com mais de 90 dias (registo do passado).
+  const velha = antigo(o.hData) || antigo(addDays(o.dataCir, 60));
+  const d = velha ? '' : dataGrupoAutomatica();
+  const r = histologiaParaRgo(operadoId, d);
+  return { data: d, rgoId: r?.id || '', antigo: velha };
 }
 
 // Pronto para marcar bloco: com LIC e consentimento.

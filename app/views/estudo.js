@@ -4,7 +4,7 @@ import { useDB, useRoute, setQuery, go, PageHead, Tabs, Btn, Search, Seg, Pt, Ch
 import { today, fmt, diffDays } from '../dates.js';
 import * as D from '../domain.js';
 import { ESTADOS_EXAME } from '../defaults.js';
-import { pickRgoDate } from './dialogs.js';
+import { pickRgoDate, perguntarDiscussao, DecisionDialog } from './dialogs.js';
 import { CamposFicha, CamposCondicao } from './doentes.js';
 import { DxPicker, dxInicial } from './padroes.js';
 import { compDiagnostico } from '../clinico.js';
@@ -18,6 +18,8 @@ const ICON = { 'por pedir': '', pedido: 'clock', marcado: 'calendar', realizado:
 
 function avisarPassagem(rgo) {
   if (!rgo) return;
+  // Estudo antigo (registo do passado): pergunta em que reunião foi discutido.
+  if (rgo.antigo) return perguntarDiscussao(rgo, rgo.ref, 'Estudo completo: passou para a reunião de grupo.');
   toast(rgo.dataGrupo ? `Estudo completo: passou para a reunião de grupo de ${fmt(rgo.dataGrupo, 'wd')}.` : 'Estudo completo: passou para a reunião de grupo («Por marcar»).');
 }
 
@@ -256,7 +258,8 @@ function EstudoRow({ e }) {
     const faltam = ex.filter((x) => !['realizado', 'dispensado'].includes(x.estado)).map((x) => x.tipo);
     const d = await pickRgoDate({ title: faltam.length ? `Levar já ao grupo (falta: ${faltam.join(', ')})` : 'Levar ao grupo', nome: `${e.processo} ${e.nome}`, initial: D.nextRgo(today(), false) });
     if (!d) return;
-    D.estudoParaRgo(e.id, { dataGrupo: d });
+    const r = D.estudoParaRgo(e.id, { dataGrupo: d });
+    if (d < today() && r) return openDialog(DecisionDialog, { id: r.id });
     toast(`Passou para a reunião de grupo de ${fmt(d, 'wd')}.`);
   };
   return html`<li class=${'row' + (p.atrasados || p.longo ? ' row-todo' : '')} key=${e.id}>

@@ -13,6 +13,7 @@ import {
   ISREC, PERFURACAO, BUDDING
 } from '../clinico.js';
 import { CirurgiaPicker, cirInicial } from './padroes.js';
+import { perguntarDiscussao } from './dialogs.js';
 
 // ── Códigos ICD-10-PCS: escolher da lista frequente ou escrever qualquer código ──
 let pcsListId = 0;
@@ -152,8 +153,9 @@ export function HistologiaDialog({ close, id }) {
     if (!f.hData && !o.hData) patch.hData = today();
     update('operados', id, patch);
     const auto = D.histologiaParaGrupoAuto(id);
-    toast(auto ? (auto === 'pormarcar' ? 'Histologia registada. O doente passou para a reunião de grupo («Por marcar»).' : `Histologia registada. O doente passou para a reunião de grupo de ${fmt(auto, 'wd')}.`) : 'Histologia registada.');
     close(true);
+    if (auto?.antigo) return perguntarDiscussao(auto, f.hData || o.dataCir, 'Histologia registada: passou para a reunião de grupo pós-operatória.');
+    toast(auto ? (!auto.data ? 'Histologia registada. O doente passou para a reunião de grupo («Por marcar»).' : `Histologia registada. O doente passou para a reunião de grupo de ${fmt(auto.data, 'wd')}.`) : 'Histologia registada.');
   };
   return html`<${Modal} title="Histologia" size="xl" onClose=${() => close(false)} footer=${html`
       <span class="foot-note">${auto || f.hEstadio ? `Estádio ${f.hEstadio || auto}${f.hEstadio ? ' (escrito à mão)' : ' (AJCC 8.ª ed.)'}` : ''}</span>

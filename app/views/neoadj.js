@@ -4,7 +4,7 @@ import { useDB, PageHead, Btn, Pt, Chip, Search, Select, Check, Empty, Icon, toa
 import { fmt, today, diffDays } from '../dates.js';
 import * as D from '../domain.js';
 import { RT_TIPO, RT_DOSE, QT_ESQUEMA, CUMPRIMENTO, TOXICIDADE } from '../clinico.js';
-import { pickRgoDate } from './dialogs.js';
+import { pickRgoDate, DecisionDialog } from './dialogs.js';
 import { ExcelBtn, exportarNeoadj } from '../listas-excel.js';
 
 function Timeline({ n }) {
@@ -83,7 +83,7 @@ function Row({ n }) {
   };
   const marcarGrupo = async () => {
     const d = await pickRgoDate({ title: 'Discussão após neoadjuvância (sem reestadiamento na app)', nome: `${n.processo} ${n.nome}` });
-    if (d) { D.neoadjParaRgo(n.id, d); toast(`Marcado para o grupo de ${fmt(d, 'wd')}.`); }
+    if (d) { const r = D.neoadjParaRgo(n.id, d); if (d < today() && r) openDialog(DecisionDialog, { id: r.id }); else toast(`Marcado para o grupo de ${fmt(d, 'wd')}.`); }
   };
   const reestadiar = () => {
     D.iniciarReestadiamento(n.id);

@@ -167,7 +167,7 @@ export function alertasUrgentes() {
     (n) => `${plural(n, 'doente', 'doentes')} com adjuvância proposta há mais de 3 semanas sem consulta de Oncologia`, 'followup?tab=ativos');
   const w = config().neoadj || {};
   const limite = (Number(w.cirurgiaMaxSemanas) || 12) * 7;
-  push(list('neoadj', (n) => n.dataFim && !n.dataGrupo && diffDays(n.dataFim, t) > limite && !list('operados', (o) => o.processo === n.processo && o.dataCir >= n.dataFim).length).length,
+  push(list('neoadj', (n) => n.dataFim && !n.dataGrupo && !n.retro && D.neoEmCurso(n) && diffDays(n.dataFim, t) > limite && !list('operados', (o) => o.processo === n.processo && o.dataCir >= n.dataFim).length).length,
     (n) => `${plural(n, 'doente', 'doentes')} com a neoadjuvância terminada há mais de ${w.cirurgiaMaxSemanas || 12} semanas sem voltar ao grupo`, 'reestadiamento');
   push(D.rgoSemDecisao().length, (n) => `Falta registar a decisão do grupo em ${plural(n, 'doente', 'doentes')}`, 'rgo?tab=reuniao&semdecisao=1');
   return out.map((a) => ({ ...a, text: a.text(a.n) }));
@@ -183,7 +183,7 @@ export function alertasAtencao() {
   push('warn', estudos.reduce((n, p) => n + p.atrasados, 0), (n) => `${plural(n, 'exame pedido há muito tempo', 'exames pedidos há muito tempo')} em doentes da Consulta`, 'estudo?f=atrasados');
   push('warn', estudos.reduce((n, p) => n + p.porPedir, 0), (n) => `${plural(n, 'exame por pedir', 'exames por pedir')} em doentes da Consulta`, 'estudo?f=porpedir');
   push('warn', D.posOpPendentes().length, (n) => `${plural(n, 'cirurgia', 'cirurgias')} já feitas por registar no Pós-operatório`, 'posop');
-  push('warn', list('operados', (o) => o.oncologico && !D.temHistologia(o) && o.dataCir && diffDays(o.dataCir, t) > 30).length, (n) => `${plural(n, 'histologia', 'histologias')} por registar há mais de 30 dias`, 'histologia');
+  push('warn', list('operados', (o) => o.oncologico && o.histologiaPendente && !D.temHistologia(o) && o.dataCir && diffDays(o.dataCir, t) > 30).length, (n) => `${plural(n, 'histologia', 'histologias')} por registar há mais de 30 dias`, 'histologia');
   push('warn', list('operados', (o) => { const e = D.estomaInfo(o); return e && e.aberto && e.diasAberto > 180; }).length, (n) => `${plural(n, 'estoma temporário aberto', 'estomas temporários abertos')} há mais de 6 meses`, 'dados?tab=cirurgia&campo=' + encodeURIComponent('Encerramento do estoma (aberto há > 6 meses)'));
   push('warn', list('operados', (o) => Array.isArray(o.complicacoes) && o.complicacoes.some((e) => !cdEvento(e))).length, (n) => `${plural(n, 'cirurgia', 'cirurgias')} com complicações sem o tratamento indicado (Clavien-Dindo incompleto)`, 'dados?tab=internamento&campo=' + encodeURIComponent('Tratamento das complicações'));
   push('warn', list('followup', D.fuEmAtraso).length, (n) => `${plural(n, 'consulta de follow-up', 'consultas de follow-up')} em atraso`, 'followup?tab=atraso');

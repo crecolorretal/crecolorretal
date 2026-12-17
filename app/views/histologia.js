@@ -1,9 +1,9 @@
 import { html, useState } from '../../vendor/ui.js';
 import { list, update, choices } from '../store.js';
-import { useDB, useRoute, go, PageHead, Tabs, Btn, Pt, Chip, Seg, Empty, toast, PtLinks, InlineText, Search, Icon } from '../ui/kit.js';
+import { useDB, useRoute, go, PageHead, Tabs, Btn, Pt, Chip, Seg, Empty, toast, PtLinks, InlineText, Search, Icon, openDialog } from '../ui/kit.js';
 import { fmt, today, diffDays } from '../dates.js';
 import * as D from '../domain.js';
-import { pickRgoDate } from './dialogs.js';
+import { pickRgoDate, DecisionDialog } from './dialogs.js';
 import { abrirHistologia } from './cirurgia.js';
 import { ExcelBtn, exportarHistologia } from '../listas-excel.js';
 
@@ -28,7 +28,8 @@ function Row({ o }) {
   const marcar = async () => {
     const d = await pickRgoDate({ title: 'Discutir no grupo em', nome: `${o.processo} ${o.nome}`, initial: D.nextRgo(today(), false) });
     if (!d) return;
-    D.histologiaParaRgo(o.id, d);
+    const r = D.histologiaParaRgo(o.id, d);
+    if (d < today() && r) return openDialog(DecisionDialog, { id: r.id });
     toast(`Marcado para o grupo de ${fmt(d, 'wd')}, com a histologia no relatório.`);
   };
   const tem = D.temHistologia(o);

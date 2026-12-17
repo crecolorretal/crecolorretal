@@ -242,9 +242,9 @@ export function openDialog(Comp, props = {}) {
   });
 }
 
-export function confirmDialog(message, { title = 'Confirmar', ok = 'Confirmar', danger = false } = {}) {
+export function confirmDialog(message, { title = 'Confirmar', ok = 'Confirmar', cancel = 'Cancelar', danger = false } = {}) {
   return openDialog(({ close }) => html`<${Modal} title=${title} size="sm" onClose=${() => close(false)} footer=${html`
-      <${Btn} kind="ghost" onClick=${() => close(false)}>Cancelar<//>
+      <${Btn} kind="ghost" onClick=${() => close(false)}>${cancel}<//>
       <${Btn} kind=${danger ? 'danger' : 'primary'} onClick=${() => close(true)}>${ok}<//>`}>
       <p class="confirm-text">${message}</p>
     <//>`);

@@ -1012,3 +1012,35 @@ table.to-bars .ic { margin-left: 6px; font-size: 12px; font-weight: 400; color: 
 .internamento-resumo .form-sec { margin-top: 8px; border-top: 0; padding-top: 4px; }
 .internamento-resumo .btn { margin-top: 12px; }
 @media (min-width: 1201px) { .completude { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+
+/* ── Registo retrospetivo (17/12/2026) ─────────────────────────────── */
+.date-pick.past { background: var(--surface-2); border-style: dashed; }
+.date-pick.past.on { background: var(--tejo); border-style: solid; }
+.retro-h { font-size: 16.5px; font-weight: 700; margin: 0 0 12px; }
+.retro-form .panel + .panel { margin-top: 14px; }
+.retro-form .callout { margin-top: 12px; }
+.retro-secs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.retro-secs .check { padding: 8px 14px 8px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.retro-secs .check:has(input:checked) { border-color: var(--tejo-line); background: var(--tejo-wash); color: var(--tejo-deep); font-weight: 600; }
+.retro-reunioes { display: grid; gap: 10px; justify-items: start; }
+.retro-reuniao { display: grid; grid-template-columns: 150px 170px 1fr 140px 1.2fr auto; gap: 10px; align-items: end; width: 100%; padding-bottom: 10px; border-bottom: 1px solid var(--line-2); }
+.retro-foot { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 10px; margin-top: 16px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: 0 -6px 18px -12px rgba(20, 35, 58, .35); }
+.retro-passos { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.retro-passo { display: grid; grid-template-columns: 30px 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); }
+.retro-passo-ico { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--surface-2); color: var(--ink-2); }
+.retro-passo.ok .retro-passo-ico { background: var(--ok-wash); color: var(--ok); }
+.retro-passo-txt { display: grid; gap: 1px; }
+.retro-passo-txt small { color: var(--ink-3); font-size: 13px; }
+.retro-vias { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+.retro-via { display: grid; gap: 6px; align-content: start; text-align: left; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; }
+.retro-via strong { font-size: 15px; color: var(--tejo-deep); }
+.retro-via span { font-size: 13.5px; color: var(--ink-2); line-height: 1.4; }
+.retro-via:hover { border-color: var(--tejo-line); background: var(--tejo-wash); }
+.retro-via:focus-visible { outline: 2px solid var(--tejo); outline-offset: 2px; }
+.retro-cob td.retro-zero { color: var(--warn); font-weight: 700; background: var(--warn-wash); }
+.retro-cob tfoot th { border-top: 2px solid var(--line); }
+@media (max-width: 1180px) { .retro-vias { grid-template-columns: repeat(2, minmax(0, 1fr)); } .retro-reuniao { grid-template-columns: 1fr 1fr 1fr; } }
+@media (max-width: 720px) { .retro-vias { grid-template-columns: 1fr; } .retro-reuniao { grid-template-columns: 1fr 1fr; } }
+.sala-ops { padding: 0 18px 4px; }
+.sala-ops .sec-title { margin-top: 14px; }
+.sala-foot { display: flex; flex-wrap: wrap; gap: 8px; }

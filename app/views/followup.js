@@ -6,7 +6,7 @@ import { today, fmt, diffDays, addMonths } from '../dates.js';
 import * as D from '../domain.js';
 import { STATUS_FU, LOCAL_METS, CAUSA_OBITO, ADJUVANCIA, ADJ_ESQUEMA, TRAT_RECIDIVA, WW_RESGATE, LARS, larsPontos, larsCategoria } from '../clinico.js';
 import { ExcelBtn, exportarFollowup } from '../listas-excel.js';
-import { pickRgoDate } from './dialogs.js';
+import { pickRgoDate, DecisionDialog } from './dialogs.js';
 
 const TOM = { 'Vivo sem doença': 'ok', 'Vivo com doença': 'warn', 'Falecido': 'risk', 'Perdido para follow-up': 'neutral' };
 
@@ -142,7 +142,7 @@ function Row({ f }) {
   };
   const levarGrupo = async () => {
     const d = await pickRgoDate({ title: 'Rediscutir no grupo (recidiva / metástases)', nome: `${f.processo} ${f.nome}` });
-    if (d) { D.recidivaParaRgo(f.id, d); toast(`Marcado para o grupo de ${fmt(d, 'wd')}.`); }
+    if (d) { const r = D.recidivaParaRgo(f.id, d); if (d < today() && r) openDialog(DecisionDialog, { id: r.id }); else toast(`Marcado para o grupo de ${fmt(d, 'wd')}.`); }
   };
   return html`<li class=${'row' + (atraso ? ' row-todo' : '')} key=${f.id}>
     <div class="row-main">

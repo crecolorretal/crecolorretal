@@ -1,7 +1,7 @@
 import { html, useState } from '../../vendor/ui.js';
 import { get, insert, update, remove, list, config, choices } from '../store.js';
 import { Modal, Btn, Field, Input, TextArea, DateInput, Select, Check, Seg, toast, confirmDialog, openDialog, Icon, Chip } from '../ui/kit.js';
-import { today, fmt, addDays, ageFromBirth } from '../dates.js';
+import { today, fmt, addDays, diffDays, ageFromBirth } from '../dates.js';
 import * as D from '../domain.js';
 import { DxPicker, CirurgiaPicker, dxInicial, cirInicial } from './padroes.js';
 import { DX_ONCOLOGICOS, grupoDoSegmento } from '../clinico.js';
@@ -23,12 +23,16 @@ export function RgoForm({ close, id, preset }) {
     setF({ ...f, exames, datasPedido, pedidoExames: !!(exames.tc || exames.rmn || exames.colono || exames.outro) });
   };
   const setDataEx = (k, v) => setF({ ...f, datasExame: { ...(f.datasExame || {}), [k]: v } });
+  // Reunião que já passou e ainda sem decisão: grava e abre logo a decisão (registo do passado).
+  const passada = !!f.dataGrupo && f.dataGrupo < today() && f.status === 'Espera' && !f.decisao;
   const save = () => {
     if (!f.processo.trim() || !f.nome.trim()) return toast('Preenche o processo e o nome.', 'warn');
     const rec = { ...f, processo: f.processo.trim(), nome: D.cleanNome(f.nome) };
-    if (cur) update('rgo', id, rec); else insert('rgo', rec);
-    toast(cur ? 'Alterações guardadas.' : 'Doente acrescentado ao grupo.');
+    const gravado = cur ? update('rgo', id, rec) : insert('rgo', rec);
+    D.garantirDoente(rec.processo, rec.nome);
     close(true);
+    if (passada) openDialog(DecisionDialog, { id: gravado.id });
+    else toast(cur ? 'Alterações guardadas.' : 'Doente acrescentado ao grupo.');
   };
   const cancelar = async () => {
     if (await confirmDialog(`Cancelar ${f.nome} no grupo oncológico? Deixa de aparecer nas listas.`, { ok: 'Cancelar doente', danger: true })) {
@@ -45,9 +49,10 @@ export function RgoForm({ close, id, preset }) {
       ${cur && cur.status !== 'Cancelado' && html`<${Btn} kind="danger-quiet" icon="trash" onClick=${cancelar}>Cancelar doente<//>`}
       <span class="grow"></span>
       <${Btn} kind="ghost" onClick=${() => close(false)}>Fechar<//>
-      <${Btn} kind="primary" onClick=${save}>Guardar<//>`}>
+      <${Btn} kind="primary" onClick=${save}>${passada ? 'Guardar e registar a decisão' : 'Guardar'}<//>`}>
+    ${passada && html`<p class="callout small"><${Icon} name="undo" /><span>Reunião de ${fmt(f.dataGrupo, 'long')}, que já passou: ao guardar, registas logo a decisão que foi tomada.</span></p>`}
     <div class="form-grid">
-      <${Field} label="N.º de processo"><${Input} value=${f.processo} onInput=${s('processo')} inputmode="numeric" /><//>
+      <${Field} label="N.º de processo"><${Input} value=${f.processo} onInput=${(v) => { const d = D.doenteDe(v.trim()); setF({ ...f, processo: v, ...(d && !f.nome ? { nome: d.nome } : {}) }); }} inputmode="numeric" /><//>
       <${Field} label="Nome" hint="Podes colar do SClínico: o que estiver entre parênteses é removido."><${Input} value=${f.nome} onInput=${s('nome')} /><//>
       <${Field} label="Tipo de discussão"><${Select} value=${f.tipo} onChange=${s('tipo')} options=${choices('tipoRgo')} /><//>
       <${Field} label="Data do grupo"><${DateInput} value=${f.dataGrupo} onChange=${s('dataGrupo')} /><//>
@@ -134,7 +139,8 @@ export function ListaForm({ close, id, preset }) {
 
 // ── Escolher uma data de reunião de grupo ───────────────────────────────────
 export function RgoDateDialog({ close, title = 'Marcar data do grupo', nome, initial }) {
-  const [offset, setOffset] = useState(0);
+  // Começa na semana da data inicial (pode ser no passado, para registar reuniões que já aconteceram).
+  const [offset, setOffset] = useState(() => (initial && initial < D.nextRgo() ? -Math.ceil(diffDays(initial, D.nextRgo()) / 7) : 0));
   const [data, setData] = useState(initial || '');
   const datas = D.rgoOptions(6, offset);
   const n = (d) => D.rgoNaData(d).length;
@@ -143,9 +149,9 @@ export function RgoDateDialog({ close, title = 'Marcar data do grupo', nome, ini
       <${Btn} kind="primary" disabled=${!data} onClick=${() => close(data)}>Marcar ${data ? fmt(data, 'dm') : ''}<//>`}>
     ${nome && html`<p class="dialog-pt">${nome}</p>`}
     <div class="date-picks-nav">
-      <${Btn} kind="quiet" small icon="left" title="Semanas anteriores" disabled=${offset <= 0} onClick=${() => setOffset(Math.max(0, offset - 6))} />
+      <${Btn} kind="quiet" small icon="left" title="Semanas anteriores" disabled=${offset <= -60} onClick=${() => setOffset(offset - 6)} />
       <div class="date-picks">
-        ${datas.map((d) => html`<button type="button" class=${'date-pick' + (d === data ? ' on' : '')} onClick=${() => setData(d)}><strong>${fmt(d, 'dm')}</strong><small>${fmt(d, 'wdname').split('-')[0]}</small><span>${n(d)} ${n(d) === 1 ? 'doente' : 'doentes'}</span></button>`)}
+        ${datas.map((d) => html`<button type="button" class=${'date-pick' + (d === data ? ' on' : '') + (d < today() ? ' past' : '')} onClick=${() => setData(d)}><strong>${fmt(d, 'dm')}</strong><small>${fmt(d, 'wdname').split('-')[0]}</small><span>${n(d)} ${n(d) === 1 ? 'doente' : 'doentes'}</span></button>`)}
       </div>
       <${Btn} kind="quiet" small icon="right" title="Semanas seguintes" onClick=${() => setOffset(offset + 6)} />
     </div>
@@ -160,7 +166,8 @@ export function pickRgoDate(opts) {
 // ── Decisão do grupo ────────────────────────────────────────────────────────
 export function DecisionDialog({ close, id }) {
   const r = get('rgo', id);
-  const [f, setF] = useState({ decisao: r.decisao || '', intuito: r.intuito || '', notas: r.notas || '', tarefa: '', tipoNeoadj: '', examesPedidos: [] });
+  const velha = D.antigo(r.dataGrupo);
+  const [f, setF] = useState({ decisao: r.decisao || '', intuito: r.intuito || '', notas: r.notas || '', tarefa: '', tipoNeoadj: '', examesPedidos: [], tarefasSec: !velha });
   const [cx, setCx] = useState({ cirTipo: '', abordagem: '', convertida: false, cirLivre: '' });
   const [cirTexto, setCirTexto] = useState('');
   const s = set(f, setF);
@@ -171,10 +178,15 @@ export function DecisionDialog({ close, id }) {
     if (!f.decisao) return toast('Escolhe a decisão.', 'warn');
     const pedidos = [...f.examesPedidos, ...(outroExame.trim() ? [outroExame.trim()] : [])];
     if (acao === 'estudo' && !pedidos.length) return toast('Escolhe os exames a pedir.', 'warn');
-    const res = D.aplicarDecisao(r, { ...f, examesPedidos: pedidos, cirurgiaProposta: cirTexto ? { cirurgia: cirTexto, cirTipo: cx.cirTipo, abordagem: cx.abordagem } : null });
+    const res = D.aplicarDecisao(r, { ...f, semTarefas: !f.tarefasSec, examesPedidos: pedidos, cirurgiaProposta: cirTexto ? { cirurgia: cirTexto, cirTipo: cx.cirTipo, abordagem: cx.abordagem } : null });
     close(true);
     if (res.aviso) toast(res.aviso, 'warn');
-    if (res.acao === 'lista') {
+    if (res.acao === 'lista' && velha && res.listaId) {
+      // Reunião antiga: o doente provavelmente já foi operado; regista-se logo a cirurgia.
+      const opcao = await confirmDialog('Inscrito na lista de espera. Esta reunião foi há mais de um mês: o doente já foi operado?', { ok: 'Sim, registar a cirurgia', cancel: 'Ainda não' });
+      if (opcao) { const m = await import('./passado.js'); m.abrirCirurgiaPassada({ listaId: res.listaId }); }
+      else toast('Fica na lista de espera. Falta marcar o bloco.');
+    } else if (res.acao === 'lista') {
       toast('Inscrito na lista de espera como prioritário. Falta marcar o bloco.');
     } else if (res.acao === 'neoadj') {
       toast('Acrescentado ao seguimento de neoadjuvância.');
@@ -206,7 +218,9 @@ export function DecisionDialog({ close, id }) {
       ${acao === 'neoadj' && html`<${Field} label="Tipo de neoadjuvância"><${Select} value=${f.tipoNeoadj} onChange=${s('tipoNeoadj')} options=${choices('tipoNeoadj')} placeholder="—" /><//>`}
       <${Field} label="Notas" wide><${TextArea} value=${f.notas} onInput=${s('notas')} rows=${2} /><//>
       <${Field} label="Tarefa para a equipa (opcional)" wide hint="Ex.: pedir revisão de lâminas. Aparece em «Para fazer» no Início."><${Input} value=${f.tarefa} onInput=${s('tarefa')} /><//>
+      ${velha && acao === 'oncologia' && html`<div class="field field-wide"><${Check} checked=${f.tarefasSec} onChange=${s('tarefasSec')} label="Criar a tarefa «marcar consulta de Oncologia» para o secretariado" /><span class="field-hint">Reunião de ${fmt(r.dataGrupo, 'dmY')}: a consulta provavelmente já foi marcada.</span></div>`}
     </div>
+    ${velha && html`<p class="callout small"><${Icon} name="undo" /><span>Reunião de ${fmt(r.dataGrupo, 'long')} (registo do passado).</span></p>`}
     ${hint && html`<p class="callout small"><${Icon} name="route" />${hint}</p>`}
   <//>`;
 }
@@ -239,4 +253,39 @@ export function estadoLicChip(e) {
   if (v === 'Readmitido') return html`<${Chip} tone="ok">Readmitido<//>`;
   if (v === 'Sem LIC') return html`<${Chip} tone="warn">Sem LIC<//>`;
   return null;
+}
+
+// ── Em que reunião foi discutido? (estudo ou histologia antigos) ───────────
+// Aparece quando um acontecimento antigo passa ao grupo: em vez de ir para a próxima reunião,
+// escolhe-se a reunião (passada ou futura) e, se já passou, regista-se logo a decisão.
+export function DiscussaoPassadaDialog({ close, rgoId, refData, motivo = '' }) {
+  const r = get('rgo', rgoId);
+  const [data, setData] = useState('');
+  const datas = D.reunioesDesde(refData, 8);
+  const proxima = D.nextRgo(today(), false);
+  if (!r) return null;
+  const gravar = () => {
+    if (!data) return toast('Escolhe a data da reunião.', 'warn');
+    update('rgo', rgoId, { dataGrupo: data, consultaMarcada: data < today() });
+    close(true);
+    if (data < today()) openDialog(DecisionDialog, { id: rgoId });
+    else toast(`Marcado para o grupo de ${fmt(data, 'wd')}.`);
+  };
+  return html`<${Modal} title="Em que reunião de grupo foi discutido?" size="md" onClose=${() => close(false)} footer=${html`
+      <${Btn} kind="ghost" onClick=${() => { close(false); toast('Ficou na reunião de grupo, em «Por marcar».'); }}>Deixar por marcar<//>
+      <span class="grow"></span>
+      <${Btn} kind="primary" disabled=${!data} onClick=${gravar}>${data && data < today() ? 'Registar a decisão' : 'Marcar'}<//>`}>
+    <p class="dialog-pt"><strong>${r.processo}</strong> ${r.nome}<br /><span class="muted">${motivo || r.diagnostico}</span></p>
+    <p class="muted small">Como é um registo antigo, não foi marcado automaticamente para a próxima reunião. Escolhe a reunião em que foi discutido; se ainda não foi, escolhe a próxima.</p>
+    <div class="date-picks">
+      ${datas.map((d) => html`<button type="button" class=${'date-pick' + (d === data ? ' on' : '') + (d < today() ? ' past' : '')} onClick=${() => setData(d)}><strong>${fmt(d, 'dm')}</strong><small>${fmt(d, 'wdname').split('-')[0]}</small></button>`)}
+      ${!datas.includes(proxima) && html`<button type="button" class=${'date-pick' + (proxima === data ? ' on' : '')} onClick=${() => setData(proxima)}><strong>${fmt(proxima, 'dm')}</strong><small>próxima</small></button>`}
+    </div>
+    <${Field} label="Outra data"><${DateInput} value=${data} onChange=${setData} /><//>
+  <//>`;
+}
+
+export function perguntarDiscussao(rgo, ref, motivo) {
+  if (!rgo) return null;
+  return openDialog(DiscussaoPassadaDialog, { rgoId: rgo.id || rgo.rgoId, refData: ref, motivo });
 }

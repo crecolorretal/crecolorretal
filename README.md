@@ -62,6 +62,7 @@ app/domain.js         regras do circuito (decisões, vale, bloco, pós-op, neoad
 app/clinico.js        referências clínicas (CID-10, ICD-10-PCS, TNM/estádio AJCC, Clavien-Dindo…)
 app/analise.js        datas do percurso, intervalos, Kaplan-Meier, morbimortalidade, indicadores, textbook outcome
 app/qualidade.js      painel de dados em falta e alertas da 1.ª página (critérios escritos num só sítio)
+app/retro.js          registo retrospetivo (doente com o percurso já feito, cobertura do ano mês a mês)
 app/exportar.js       exportação para Excel (folhas e dicionário de variáveis)
 app/xlsx.js           escritor de .xlsx sem bibliotecas externas
 app/listas-excel.js   botão Excel de cada lista (colunas por módulo)
@@ -84,3 +85,14 @@ Licenças de terceiros: Preact e MSAL (MIT), htm (Apache 2.0), Atkinson Hyperleg
 - **Complicações uma a uma**, cada uma com data, tratamento e notas. O **Clavien-Dindo é automático**: o tratamento escolhido define o grau (ex.: coleção — antibioterapia II, drenagem percutânea IIIa, drenagem cirúrgica IIIb; lesão renal aguda — fluidos I, diálise IVa) e o doente fica com o grau mais alto. Calcula o **CCI** (Comprehensive Complication Index) e o **grau ISREC** da deiscência. Tratamentos cirúrgicos acrescentam a **reintervenção** para completar com a cirurgia e o código ICD-10-PCS. O mesmo diálogo tem a alta, a transfusão e o reinternamento a 30 dias. Há correção manual para casos especiais e para registos antigos (que mantêm o grau até se indicar o tratamento de cada complicação).
 - **Estatística → Complicações por cirurgia:** tabela padronizada por tipo de cirurgia, uma complicação em todos os tipos de cirurgia com IC 95% de Wilson, graus e tratamentos, e Clavien-Dindo por cirurgia; filtros de abordagem, eletivas/urgentes e oncológicas. No Excel: matriz por cirurgia, «Complicação × cirurgia» em formato longo e uma linha por complicação.
 - **Dados em falta** tem a área *Internamento* separada do *Registo operatório*.
+
+### Registo retrospetivo (17/12/2026)
+
+Para lançar doentes e acontecimentos que já passaram (por exemplo, todo o ano de 2026), com as datas verdadeiras de cada etapa, de forma a entrarem na estatística como os outros.
+
+- **Apoio → Registo retrospetivo:** um formulário por doente com a ficha, a 1.ª consulta (pedido, triagem, consulta e datas da colonoscopia, TC e RM), as **reuniões de grupo com a decisão** de cada uma (o tipo — 1.ª discussão, pós-neoadjuvância, pós-operatório — é sugerido pela data), a neoadjuvância (tipo, início, fim), a cirurgia (data, sala do bloco se existir, cirurgia e abordagem, urgente, LIC, alta, «sem complicações») e o estado atual (follow-up, adjuvância, óbito). Depois de registar, abre logo o registo operatório, as complicações e alta, a histologia, a neoadjuvância e o follow-up para completar. A página mostra **quantos registos há em cada mês do ano** (1.ªs consultas, discussões no grupo, cirurgias), para ver que meses faltam, e a lista dos doentes registados assim, com o que falta completar.
+- **Reunião de grupo que já passou:** em *Reunião*, recua até à data e usa «Acrescentar doente discutido»; ao guardar abre-se logo a decisão. As datas do grupo podem ser escolhidas no passado em todos os sítios («Levar ao grupo» na Consulta, Histologia, Neoadjuvância e Follow-up); se a data escolhida já passou, regista-se logo a decisão.
+- **Bloco que já passou:** em *Bloco → Programação → Anteriores* aparecem as salas passadas (para uma sala antiga, cria-a com a data). Em cada sala passada: «Registar doente operado nesta sala» (entra diretamente nos operados, sem passar pela lista de espera) e a lista dos operados dessa sala. Em *Bloco → Operados* há «Registar cirurgia neste dia».
+- **Decisão «Cirurgia» numa reunião com mais de um mês:** pergunta se o doente já foi operado e, se sim, regista logo a cirurgia.
+- **Sem efeitos para a frente:** acontecimentos com mais de 30 dias não criam tarefas para o secretariado (bloco, Oncologia), não marcam o doente para a próxima reunião (estudo ou histologia antigos perguntam em que reunião foi discutido) e uma neoadjuvância antiga não abre reestadiamento. Uma neoadjuvância seguida de cirurgia deixa de aparecer como «em curso».
+
