@@ -40,7 +40,7 @@ function Route() {
   const stations = [
     { n: D.estudosAtivos().length, label: 'Consulta', sub: 'a completar exames', href: 'estudo' },
     { n: D.rgoPorMarcar().length, label: 'Por marcar no grupo', sub: 'sem data de reunião', href: 'rgo', q: { tab: 'marcar' } },
-    { n: D.rgoNaData(rgo).length, label: 'Reunião de grupo', sub: fmt(rgo, 'wd'), href: 'rgo', q: { tab: 'reuniao' } },
+    { n: rgo ? D.rgoNaData(rgo).filter((r) => !r.decisao).length : 0, label: 'Reunião de grupo', sub: rgo ? fmt(rgo, 'wd') : 'sem reunião marcada', href: 'rgo', q: { tab: rgo ? 'reuniao' : 'calendario' } },
     { n: list('neoadj', D.neoEmCurso).length, label: 'Em neoadjuvância', sub: 'em tratamento', href: 'neoadjuvancia' },
     { n: D.reestAtivos().length, label: 'Rees\u00ADtadia\u00ADmento', sub: 'exames após neoadjuvância', href: 'reestadiamento' },
     { n: D.ativosNaLista().filter((e) => !e.salaId).length, label: 'Lista de espera', sub: 'sem bloco marcado', href: 'lista' },

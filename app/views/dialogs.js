@@ -55,7 +55,7 @@ export function RgoForm({ close, id, preset }) {
       <${Field} label="N.º de processo"><${Input} value=${f.processo} onInput=${(v) => { const d = D.doenteDe(v.trim()); setF({ ...f, processo: v, ...(d && !f.nome ? { nome: d.nome } : {}) }); }} inputmode="numeric" /><//>
       <${Field} label="Nome" hint="Podes colar do SClínico: o que estiver entre parênteses é removido."><${Input} value=${f.nome} onInput=${s('nome')} /><//>
       <${Field} label="Tipo de discussão"><${Select} value=${f.tipo} onChange=${s('tipo')} options=${choices('tipoRgo')} /><//>
-      <${Field} label="Data do grupo"><${DateInput} value=${f.dataGrupo} onChange=${s('dataGrupo')} /><//>
+      <${Field} label="Data do grupo" hint=${avisoDiaRod(f.dataGrupo, cur?.dataGrupo === f.dataGrupo)}><${DateInput} value=${f.dataGrupo} onChange=${s('dataGrupo')} /><//>
       <${DxPicker} value=${dx} onChange=${onDx} spanTipo="" />
       ${f.diagnostico && dx.dxTipo !== 'Outro' && f.diagnostico !== D.textoDx(dx) && html`<p class="field field-wide muted small">Texto registado: ${f.diagnostico}</p>`}
       <${Field} label="Estado"><${Select} value=${f.status} onChange=${s('status')} options=${['Espera', D.ESTADO_RGO_ESTUDO, 'Realizado', 'Cancelado']} /><//>
@@ -140,22 +140,25 @@ export function ListaForm({ close, id, preset }) {
 // ── Escolher uma data de reunião de grupo ───────────────────────────────────
 export function RgoDateDialog({ close, title = 'Marcar data do grupo', nome, initial }) {
   // Começa na semana da data inicial (pode ser no passado, para registar reuniões que já aconteceram).
-  const [offset, setOffset] = useState(() => (initial && initial < D.nextRgo() ? -Math.ceil(diffDays(initial, D.nextRgo()) / 7) : 0));
+  const [offset, setOffset] = useState(() => D.offsetRod(initial));
   const [data, setData] = useState(initial || '');
   const datas = D.rgoOptions(6, offset);
-  const n = (d) => D.rgoNaData(d).length;
+  const lot = (d) => D.lotacaoRod(d);
+  const cal = D.calendarioRod();
+  const aviso = avisoDiaRod(data);
   return html`<${Modal} title=${title} size="md" onClose=${() => close(null)} footer=${html`
       <${Btn} kind="ghost" onClick=${() => close(null)}>Cancelar<//>
       <${Btn} kind="primary" disabled=${!data} onClick=${() => close(data)}>Marcar ${data ? fmt(data, 'dm') : ''}<//>`}>
     ${nome && html`<p class="dialog-pt">${nome}</p>`}
     <div class="date-picks-nav">
-      <${Btn} kind="quiet" small icon="left" title="Semanas anteriores" disabled=${offset <= -60} onClick=${() => setOffset(offset - 6)} />
+      <${Btn} kind="quiet" small icon="left" title="Reuniões anteriores" disabled=${offset <= -60 || (cal && D.rgoOptions(1, offset - 1).length === 0)} onClick=${() => setOffset(offset - 6)} />
       <div class="date-picks">
-        ${datas.map((d) => html`<button type="button" class=${'date-pick' + (d === data ? ' on' : '') + (d < today() ? ' past' : '')} onClick=${() => setData(d)}><strong>${fmt(d, 'dm')}</strong><small>${fmt(d, 'wdname').split('-')[0]}</small><span>${n(d)} ${n(d) === 1 ? 'doente' : 'doentes'}</span></button>`)}
+        ${datas.map((d) => html`<button type="button" class=${'date-pick' + (d === data ? ' on' : '') + (d < today() ? ' past' : '')} onClick=${() => setData(d)}><strong>${fmt(d, 'dm')}</strong><small>${fmt(d, 'wdname').split('-')[0]}</small><span class=${lot(d).cheia ? 'cheia' : ''}>${lot(d).max ? `${lot(d).n}/${lot(d).max}${lot(d).cheia ? ' · cheia' : ''}` : `${lot(d).n} ${lot(d).n === 1 ? 'doente' : 'doentes'}`}</span></button>`)}
       </div>
-      <${Btn} kind="quiet" small icon="right" title="Semanas seguintes" onClick=${() => setOffset(offset + 6)} />
+      <${Btn} kind="quiet" small icon="right" title="Reuniões seguintes" disabled=${cal && datas.length < 6} onClick=${() => setOffset(offset + 6)} />
     </div>
-    <${Field} label="Outra data"><${DateInput} value=${data} onChange=${setData} /><//>
+    ${cal && datas.length === 0 && html`<p class="callout callout-warn small"><${Icon} name="alert" /><span>Não há reuniões marcadas no calendário para estas datas. Marca-as em Reunião de grupo → Calendário.</span></p>`}
+    <${Field} label="Outra data" hint=${aviso}><${DateInput} value=${data} onChange=${setData} /><//>
   <//>`;
 }
 
@@ -179,6 +182,8 @@ export function DecisionDialog({ close, id }) {
     const pedidos = [...f.examesPedidos, ...(outroExame.trim() ? [outroExame.trim()] : [])];
     if (acao === 'estudo' && !pedidos.length) return toast('Escolhe os exames a pedir.', 'warn');
     const res = D.aplicarDecisao(r, { ...f, semTarefas: !f.tarefasSec, examesPedidos: pedidos, cirurgiaProposta: cirTexto ? { cirurgia: cirTexto, cirTipo: cx.cirTipo, abordagem: cx.abordagem } : null });
+    // Decisão alterada depois de enviada: volta a ficar «por enviar».
+    if (r.decisaoEnviada && (f.decisao !== r.decisao || f.intuito !== r.intuito)) update('rgo', id, { decisaoEnviada: '' });
     close(true);
     if (res.aviso) toast(res.aviso, 'warn');
     if (res.acao === 'lista' && velha && res.listaId) {
@@ -288,4 +293,13 @@ export function DiscussaoPassadaDialog({ close, rgoId, refData, motivo = '' }) {
 export function perguntarDiscussao(rgo, ref, motivo) {
   if (!rgo) return null;
   return openDialog(DiscussaoPassadaDialog, { rgoId: rgo.id || rgo.rgoId, refData: ref, motivo });
+}
+
+// Aviso para uma data de grupo que não é dia de reunião ou cuja reunião está cheia.
+export function avisoDiaRod(d, jaLa = false) {
+  if (!d) return '';
+  if (!D.ehDiaRod(d)) return D.calendarioRod() ? 'Não há reunião marcada neste dia no calendário.' : 'Não é o dia habitual da reunião.';
+  const l = D.lotacaoRod(d);
+  if (l.max && (jaLa ? l.n > l.max : l.n >= l.max)) return `Reunião cheia: ${l.n} de ${l.max} doentes.`;
+  return '';
 }

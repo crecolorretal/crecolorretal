@@ -408,6 +408,8 @@ export function download(filename, text, type = 'application/octet-stream') {
 // Diálogo de email: envia pela conta da equipa (modo OneDrive) ou prepara no programa de email.
 export function EmailDialog({ close, subject: s0 = '', html: h0 = '', to: to0 = [] }) {
   const pessoas = list('pessoas', (p) => p.ativo !== false && p.email).sort((a, b) => a.nome.localeCompare(b.nome));
+  // Endereços propostos que não são de pessoas da Equipa (conta da equipa, secretariado, definidos em Definições).
+  const outros = [...new Set(to0)].filter((e) => !pessoas.some((p) => p.email.toLowerCase() === String(e).toLowerCase()));
   const [to, setTo] = useState(new Set(to0));
   const [extra, setExtra] = useState('');
   const [subject, setSubject] = useState(s0);
@@ -437,7 +439,8 @@ export function EmailDialog({ close, subject: s0 = '', html: h0 = '', to: to0 = 
       <${Btn} kind="primary" icon="mail" disabled=${busy} onClick=${send}>${busy ? 'A enviar…' : 'Enviar'}<//>`}>
     <div class="form-grid">
       <div class="field field-wide"><span class="field-label">Para</span>
-        <div class="recips">${pessoas.length ? pessoas.map((p) => html`<${Check} checked=${to.has(p.email)} onChange=${() => toggle(p.email)} label=${p.nome} />`) : html`<span class="muted">Ainda não há emails na Equipa.</span>`}</div>
+        ${outros.length > 0 && html`<div class="recips">${outros.map((e) => html`<${Check} checked=${to.has(e)} onChange=${() => toggle(e)} label=${e} />`)}</div>`}
+        <div class="recips">${pessoas.length ? pessoas.map((p) => html`<${Check} checked=${to.has(p.email)} onChange=${() => toggle(p.email)} label=${p.nome} />`) : outros.length ? '' : html`<span class="muted">Ainda não há emails na Equipa.</span>`}</div>
         <input class="input" placeholder="Outros endereços, separados por ;" value=${extra} onInput=${(e) => setExtra(e.target.value)} />
       </div>
       <${Field} label="Assunto" wide><${Input} value=${subject} onInput=${setSubject} /><//>

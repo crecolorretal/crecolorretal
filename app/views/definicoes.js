@@ -3,6 +3,7 @@ import { store, config, setConfig, list, persist, pullRemote, exportEncrypted, i
 import { useDB, useRoute, go, PageHead, Tabs, Btn, Field, Input, Select, Check, Icon, InlineText, RichEditor, Modal, openDialog, toast, confirmDialog, download, Chip, Seg } from '../ui/kit.js';
 import { fmt, fmtTime, today, weekdayNames } from '../dates.js';
 import { ACOES_DECISAO } from '../defaults.js';
+import * as D from '../domain.js';
 import * as od from '../onedrive.js';
 import { passphraseHint } from '../crypto.js';
 import { WhoAmI } from './setup.js';
@@ -57,8 +58,14 @@ function Geral() {
           <label class="btn btn-ghost btn-sm"><input type="file" accept="image/png,image/jpeg,image/svg+xml" hidden onChange=${onLogo} /><span>Escolher imagem</span></label>
           ${c.logo && html`<${Btn} kind="quiet" small onClick=${() => setConfig({ logo: '' })}>Remover<//>`}</div></div>
     </div></section>
+    <section class="panel"><header class="panel-head"><h2>Reunião de grupo (ROD)</h2></header><div class="form-grid pad">
+      <${Field} label="Dia da semana"><${Select} value=${String(c.rod.weekday ?? c.rgoWeekday)} onChange=${(v) => { setConfig({ rgoWeekday: Number(v), rod: { ...c.rod, weekday: Number(v) } }); const n = D.mudarDiaRod(Number(v)); D.garantirCalendarioRod(); toast(n ? `Reuniões passaram para ${weekdayNames[Number(v)]}. ${n} reuniões sem doentes do dia antigo foram retiradas.` : `Reuniões passaram para ${weekdayNames[Number(v)]}.`); }} options=${wd} /><//>
+      <${Field} label="Hora"><${InlineText} value=${c.rod.hora} onCommit=${(v) => setConfig({ rod: { ...c.rod, hora: v.trim() } })} className="boxed" placeholder="12:00" /><//>
+      <${Field} label="Local"><${InlineText} value=${c.rod.local} onCommit=${(v) => setConfig({ rod: { ...c.rod, local: v.trim() } })} className="boxed" placeholder="(opcional)" /><//>
+      <div class="field field-wide"><${Check} checked=${c.rod.automatico} onChange=${(v) => { setConfig({ rod: { ...c.rod, automatico: v } }); if (v) D.garantirCalendarioRod(); }} label="Marcar as reuniões automaticamente, todas as semanas, exceto feriados (até um ano à frente)" />
+        <span class="field-hint">Feriados nacionais, Sexta-feira Santa, Corpo de Deus e o feriado municipal (24 de junho). Uma reunião apagada no Calendário não volta a ser criada.</span></div>
+    </div></section>
     <section class="panel"><header class="panel-head"><h2>Calendário da equipa</h2></header><div class="form-grid pad">
-      <${Field} label="Reunião de grupo oncológico"><${Select} value=${String(c.rgoWeekday)} onChange=${(v) => setConfig({ rgoWeekday: Number(v) })} options=${wd} /><//>
       <${Field} label="Pré-operatório (cronologia da neoadjuvância)"><${Select} value=${String(c.preopWeekday)} onChange=${(v) => setConfig({ preopWeekday: Number(v) })} options=${wd} /><//>
       <${Field} label="Consulta após neoadjuvância"><${Select} value=${String(c.consultaWeekday)} onChange=${(v) => setConfig({ consultaWeekday: Number(v) })} options=${wd} /><//>
     </div></section>
@@ -100,7 +107,7 @@ function Regras() {
     </section>
     <section class="panel"><header class="panel-head"><h2>Consulta (doentes em estudo)</h2></header>
       <div class="form-grid form-grid-3 pad">
-        <${Field} label="Quando todos os exames estão feitos"><${Select} value=${c.estudo.paraGrupo} onChange=${(x) => setConfig({ estudo: { ...c.estudo, paraGrupo: x } })} options=${[{ value: 'proxima', label: 'Marcar na reunião de grupo seguinte' }, { value: 'pormarcar', label: 'Pôr em «Por marcar» no grupo' }]} /><//>
+        <div class="field"><span class="field-label">Quando todos os exames estão feitos</span><span class="muted small">O doente passa sozinho para a reunião de grupo, em «Por marcar»; a reunião em que é discutido marca-se à mão.</span></div>
         <${NumField} label="Alerta: exame pedido há mais de (dias)" value=${c.estudo.alertaExameDias} onCommit=${(x) => setConfig({ estudo: { ...c.estudo, alertaExameDias: x } })} />
         <${NumField} label="Alerta: doente na Consulta há mais de (dias)" value=${c.estudo.alertaTotalDias} onCommit=${(x) => setConfig({ estudo: { ...c.estudo, alertaTotalDias: x } })} />
       </div>
@@ -147,6 +154,7 @@ function Ligacoes() {
     <section class="panel"><header class="panel-head"><h2>Emails e documentos</h2></header>
       <div class="form-grid pad">
         <${Field} label="Emails extra do secretariado" hint="Separados por ;  — juntam-se às pessoas com função Secretariado." wide><${InlineText} value=${c.emailsExtra} onCommit=${(v) => setConfig({ emailsExtra: v })} className="boxed" /><//>
+        <${Field} label="Emails para as decisões do grupo" hint="Separados por ;  — o email com as decisões vai sempre também para a conta da equipa e para o secretariado." wide><${InlineText} value=${c.emailsDecisoes} onCommit=${(v) => setConfig({ emailsDecisoes: v })} className="boxed" placeholder="ex.: especialistas da equipa" /><//>
         <${Field} label="Folheto de preparação intestinal (endereço)" wide><${InlineText} value=${c.prepIntestinalUrl} onCommit=${(v) => setConfig({ prepIntestinalUrl: v.trim() })} className="boxed" placeholder="https://…" /><//>
       </div>
     </section>

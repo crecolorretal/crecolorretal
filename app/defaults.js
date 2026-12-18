@@ -1,8 +1,9 @@
 import { SEGMENTOS, estadioTNM, PCS_FREQUENTES, compDiagnostico, compCirurgia, LARS } from './clinico.js';
+import { feriadoDe } from './dates.js';
 
 // Valores iniciais. Tudo isto é editável em Definições dentro da app.
 
-export const COLLECTIONS = ['doentes', 'estudo', 'exames', 'rgo', 'lista', 'salas', 'operados', 'neoadj', 'followup', 'tarefas', 'adiamentos', 'pessoas', 'textos', 'internamento', 'config'];
+export const COLLECTIONS = ['doentes', 'estudo', 'exames', 'rgo', 'lista', 'salas', 'operados', 'neoadj', 'followup', 'tarefas', 'adiamentos', 'pessoas', 'textos', 'internamento', 'reunioes', 'config'];
 
 export const TIPO_SALA_LABEL = { M: 'Manhã', T: 'Tarde', MT: 'Dia inteiro' };
 
@@ -19,7 +20,7 @@ export const ACOES_DECISAO = {
 
 // Itens acrescentados em versões novas: entram nas listas mesmo que já tenham sido editadas em Definições.
 // Muda a cada atualização entregue: aparece no fundo do menu e no ecrã de entrada.
-export const VERSAO_APP = '17/12/2026';
+export const VERSAO_APP = '18/12/2026 · 2';
 
 export const NOVOS_ITENS = {
   decisao: ['Oncologia (adjuvância)', 'Follow-up', 'Watch & wait'],
@@ -48,12 +49,14 @@ export function defaultConfig() {
     hospital: 'Hospital Garcia de Orta',
     cidade: 'Almada',
     logo: '',
-    rgoWeekday: 3,
+    rgoWeekday: 5,
+    // Reuniões de grupo (ROD): marcadas sozinhas no calendário, todas as semanas, exceto feriados.
+    rod: { automatico: true, weekday: 5, hora: '12:00', local: '', inicio: '2026-01-01', semanas: 52, municipal: '06-24' },
     preopWeekday: 5,
     preopSemanas: 4,
     consultaWeekday: 4,
     vale: { dias: 135, alertaNormal: 90, alertaPrioritario: 20 },
-    estudo: { alertaExameDias: 21, alertaTotalDias: 42, paraGrupo: 'proxima' },
+    estudo: { alertaExameDias: 21, alertaTotalDias: 42, paraGrupo: 'pormarcar' },
     followup: { alertaMeses: 6 },
     neoadj: { tntSemanas: 4, consultaSemanas: 6, reestadiamentoSemanas: 8, preopSemanas: 9, cirurgiaMinSemanas: 10, cirurgiaMaxSemanas: 12 },
     choices: {
@@ -103,7 +106,9 @@ export function defaultConfig() {
     ],
     prepIntestinalUrl: '',
     infoDomicilio: INFO_DOMICILIO,
-    emailsExtra: ''
+    emailsExtra: '',
+    // Destinatários do email com as decisões do grupo (além da conta da equipa e do secretariado).
+    emailsDecisoes: ''
   };
 }
 
@@ -177,7 +182,7 @@ export function demoData(uid, td, addDays, nextWeekday) {
   const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
   const nome = () => `${pick(NOMES)} ${pick(APELIDOS)} ${pick(APELIDOS)}`;
   const proc = () => String(1000000 + Math.floor(rnd() * 8999999));
-  const out = { doentes: [], estudo: [], exames: [], rgo: [], lista: [], salas: [], operados: [], neoadj: [], followup: [], tarefas: [], adiamentos: [], pessoas: [], textos: [], internamento: [] };
+  const out = { doentes: [], estudo: [], exames: [], rgo: [], lista: [], salas: [], operados: [], neoadj: [], followup: [], tarefas: [], adiamentos: [], pessoas: [], textos: [], internamento: [], reunioes: [] };
 
   const pessoas = [
     ['Dr. Pedro Fictício', 'PF', 'Especialista'], ['Dr.ª Marta Exemplo', 'ME', 'Especialista'], ['Dr. Nuno Teste', 'NT', 'Especialista'],
@@ -203,13 +208,15 @@ export function demoData(uid, td, addDays, nextWeekday) {
     }
   }
 
-  const rgoNext = nextWeekday(3, td);
+  // Reuniões de grupo às sextas (o calendário é criado pela app, sem feriados).
+  const semFeriado = (d) => { let x = d; while (feriadoDe(x)) x = addDays(x, 7); return x; };
+  const rgoNext = semFeriado(nextWeekday(5, td));
   for (let i = 0; i < 9; i++) {
     const [dx] = pick(DX.slice(0, 7));
     const past = i < 2;
     out.rgo.push({
       id: uid(), processo: proc(), nome: nome(), tipo: i === 3 ? 'Pós-operatório' : '1.ª discussão', diagnostico: dx,
-      dataGrupo: i < 5 ? (past ? addDays(rgoNext, -7) : rgoNext) : (i === 5 ? addDays(rgoNext, 7) : ''),
+      dataGrupo: i < 5 ? (past ? addDays(rgoNext, -7) : rgoNext) : (i === 5 ? semFeriado(addDays(rgoNext, 7)) : ''),
       pedidoExames: i > 5,
       exames: { tc: i > 4, rmn: dx.includes('recto'), colono: i === 7, outro: false, outroTxt: '' },
       datasPedido: {}, datasExame: {}, notas: i === 6 ? 'Aguarda RM pélvica' : '', status: 'Espera', decisao: '', intuito: '',

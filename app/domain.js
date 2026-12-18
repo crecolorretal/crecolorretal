@@ -1,6 +1,6 @@
 // Regras do circuito do doente (portadas das apps HB-Colorectal e HB-Sec).
-import { list, get, insert, update, remove, config, uid } from './store.js';
-import { today, addDays, diffDays, nextWeekday, weekdayOfWeekAfter, fmt, ageFromBirth } from './dates.js';
+import { list, get, insert, update, remove, config, uid, existe } from './store.js';
+import { today, addDays, diffDays, nextWeekday, weekday as weekdayOf, weekdayOfWeekAfter, fmt, ageFromBirth, feriadoDe } from './dates.js';
 import { EXAMES_PADRAO, EXAMES_REEST } from './defaults.js';
 import { estadioTNM, COMPLICACOES, CLAVIEN_LABEL, COMP_CAT, compCat, cdEvento, flagsEvento, cdMaior, cciDe, curtoEvento, pcsTexto, compDiagnostico, abordagemTexto, abordagemDe, lerDiagnostico, lerCirurgia, imc, charlsonScore, ESTOMA_PROTECAO, RECONSTRUCAO } from './clinico.js';
 
@@ -29,9 +29,101 @@ export function patientUrl(template, processo) {
 }
 
 // ── Datas de referência ─────────────────────────────────────────────────────
-export const nextRgo = (from = today(), inclusive = true) => nextWeekday(config().rgoWeekday, from, inclusive);
+// ── Calendário da reunião de grupo (ROD) ──
+// Os dias de reunião marcam-se como as salas do bloco (coleção «reunioes»). Enquanto o calendário
+// estiver vazio, vale a regra antiga: todas as semanas no dia definido em Definições.
+export const calendarioRod = () => list('reunioes').length > 0;
+export const feriado = (d) => feriadoDe(d, { data: config().rod?.municipal || '', nome: 'Feriado municipal' });
+
+// Marca sozinha as reuniões: todas as semanas no dia definido (sexta, 12h), exceto feriados,
+// desde o início do ano dos registos até um ano à frente. Uma reunião apagada não volta a ser criada
+// (o id é a data: «rod-AAAA-MM-DD»), e dois computadores a criar a mesma reunião dão um só registo.
+export function garantirCalendarioRod() {
+  const r = config().rod || {};
+  if (!r.automatico) return 0;
+  const fim = addDays(today(), 7 * (Number(r.semanas) || 52));
+  const jaHa = new Set(list('reunioes').map((x) => x.data));
+  let d = nextWeekday(Number(r.weekday ?? 5), r.inicio || today(), true);
+  let n = 0;
+  for (; d <= fim; d = addDays(d, 7)) {
+    const id = 'rod-' + d;
+    if (jaHa.has(d) || existe('reunioes', id) || feriado(d)) continue;
+    insert('reunioes', { id, data: d, hora: r.hora || '', local: r.local || '', notas: '', auto: true });
+    n++;
+  }
+  return n;
+}
+
+// Mudar o dia da semana: apaga as reuniões automáticas futuras, sem doentes, que já não calham nesse dia.
+export function mudarDiaRod(weekdayNovo) {
+  let n = 0;
+  for (const x of list('reunioes', (y) => y.auto && y.data >= today() && weekdayOf(y.data) !== Number(weekdayNovo) && !rgoNaData(y.data).length)) { remove('reunioes', x.id); n++; }
+  return n;
+}
+
+// Doentes por decidir marcados para um dia sem reunião passam para a reunião seguinte.
+export function corrigirDiasSemReuniao() {
+  let n = 0;
+  for (const x of list('rgo', (y) => y.dataGrupo && y.dataGrupo >= today() && y.status === 'Espera' && !y.decisao && !rodDoDia(y.dataGrupo))) {
+    const nova = diasRod().find((d) => d > x.dataGrupo);
+    if (!nova) continue;
+    update('rgo', x.id, { dataGrupo: nova, consultaMarcada: false, historico: `${x.historico ? x.historico + '\n' : ''}Passado de ${fmt(x.dataGrupo, 'dmY')} (sem reunião) para ${fmt(nova, 'dmY')}` });
+    n++;
+  }
+  return n;
+}
+export const diasRod = () => list('reunioes').map((r) => r.data).filter(Boolean).sort();
+export const rodDoDia = (d) => (d ? list('reunioes', (r) => r.data === d)[0] || null : null);
+export const ehDiaRod = (d) => !!d && (calendarioRod() ? !!rodDoDia(d) : weekdayOf(d) === Number(config().rgoWeekday));
+const semanal = (from, inclusive) => nextWeekday(config().rgoWeekday, from, inclusive);
+// A reunião de hoje já passou? (duas horas depois da hora marcada; sem hora, só amanhã)
+export function reuniaoDeHojeJaFoi(agora = new Date()) {
+  const r = rodDoDia(today());
+  const m = String(r?.hora || config().rod?.hora || '').match(/(\d{1,2})(?:[:hH.](\d{2}))?/);
+  if (!r || !m) return false;
+  return agora.getHours() * 60 + agora.getMinutes() >= Number(m[1]) * 60 + Number(m[2] || 0) + 120;
+}
+// Próxima reunião ('' se o calendário não tiver nenhuma marcada a partir dessa data).
+export const nextRgo = (from = today(), inclusive = true) => {
+  if (inclusive && from === today() && reuniaoDeHojeJaFoi()) inclusive = false;
+  return calendarioRod() ? diasRod().find((d) => (inclusive ? d >= from : d > from)) || '' : semanal(from, inclusive);
+};
+// Reunião de hoje ainda com trabalho (doentes por decidir ou decisões por enviar), para abrir nela.
+export function reuniaoEmCurso() {
+  const t = today();
+  if (!rodDoDia(t) && !rgoNaData(t).length) return '';
+  return rgoNaData(t).some((r) => !r.decisao) || decisoesPorEnviar(t).length ? t : '';
+}
+export const rodAnterior = (d) => (calendarioRod() ? [...diasRod()].reverse().find((x) => x < d) || addDays(d, -7) : addDays(d, -7));
+export const rodSeguinte = (d) => (calendarioRod() ? diasRod().find((x) => x > d) || addDays(d, 7) : addDays(d, 7));
+// Lotação de um dia de reunião (máximo opcional).
+export function lotacaoRod(d) {
+  const r = rodDoDia(d);
+  const n = d ? rgoNaData(d).length : 0;
+  const max = Number(r?.maxDoentes) || 0;
+  return { n, max, cheia: max > 0 && n >= max, livres: max ? Math.max(0, max - n) : null };
+}
 export const nextPreop = (from = today(), inclusive = true) => nextWeekday(config().preopWeekday, from, inclusive);
-export const rgoOptions = (n = 6, offsetWeeks = 0) => Array.from({ length: n }, (_, i) => addDays(nextRgo(), (i + offsetWeeks) * 7));
+// Datas para escolher: n reuniões a partir da próxima, deslocadas «offset» reuniões (negativo = passado).
+export function rgoOptions(n = 6, offset = 0) {
+  if (!calendarioRod()) return Array.from({ length: n }, (_, i) => addDays(semanal(today(), true), (i + offset) * 7));
+  const dias = diasRod();
+  const prox = nextRgo();
+  let i0 = prox ? dias.indexOf(prox) : -1;
+  if (i0 < 0) i0 = dias.length;
+  const ini = Math.max(0, i0 + offset);
+  return dias.slice(ini, ini + n);
+}
+// Deslocamento (em reuniões) para que uma data apareça na escolha.
+export function offsetRod(data) {
+  if (!data || data >= (nextRgo() || today())) return 0;
+  if (!calendarioRod()) return -Math.ceil(diffDays(data, semanal(today(), true)) / 7);
+  const dias = diasRod();
+  const prox = nextRgo();
+  let i0 = prox ? dias.indexOf(prox) : -1; if (i0 < 0) i0 = dias.length;
+  const i = dias.findIndex((d) => d >= data);
+  return (i < 0 ? dias.length : i) - i0;
+}
 
 // Acontecimentos «antigos» (registo do passado): mais de 30 dias antes de hoje.
 // Não geram tarefas para o secretariado nem entram sozinhos na próxima reunião.
@@ -39,6 +131,7 @@ export const DIAS_RECENTE = 30;
 export const antigo = (d) => !!d && d < addDays(today(), -DIAS_RECENTE);
 // Datas das reuniões de grupo à volta de uma data (para escolher a reunião em que um doente foi discutido).
 export function reunioesDesde(ref, n = 8) {
+  if (calendarioRod()) return diasRod().filter((d) => d >= (ref || today())).slice(0, n);
   const ini = nextWeekday(config().rgoWeekday, ref || today(), true);
   return Array.from({ length: n }, (_, i) => addDays(ini, i * 7));
 }
@@ -392,6 +485,17 @@ export function pessoasPorTipo(...tipos) {
   return list('pessoas', (p) => p.ativo !== false && (!tipos.length || tipos.includes(p.tipo))).sort((a, b) => a.nome.localeCompare(b.nome));
 }
 
+// Destinatários das decisões do grupo: conta da equipa, secretariado, emails definidos e especialistas com email.
+export function emailsDecisoes(contaEquipa = '') {
+  const lista = String(config().emailsDecisoes || '').split(/[;,\s]+/);
+  const esp = pessoasPorTipo('Especialista').map((p) => p.email);
+  const vistos = new Set();
+  return [contaEquipa, ...emailsSecretariado(), ...lista, ...esp].map((x) => String(x || '').trim()).filter((x) => {
+    if (!x.includes('@') || vistos.has(x.toLowerCase())) return false;
+    vistos.add(x.toLowerCase()); return true;
+  });
+}
+
 export function emailsSecretariado() {
   const c = config();
   const extra = String(c.emailsExtra || '').split(/[;,\s]+/).filter((x) => x.includes('@'));
@@ -513,10 +617,22 @@ export function estudoParaRgo(estudoId, { dataGrupo }) {
 
 // Data em que o doente entra no grupo quando o estudo fica completo (Definições → Prazos).
 // Se o acontecimento de referência for antigo (registo do passado), fica «Por marcar» para se indicar a reunião certa.
-export function dataGrupoAutomatica(ref = '') {
-  if (antigo(ref)) return '';
-  return config().estudo.paraGrupo === 'pormarcar' ? '' : nextRgo(today(), false);
+// A passagem para o grupo é automática, mas a reunião em que o doente é discutido escolhe-a a equipa:
+// o doente fica em «Por marcar». (O parâmetro fica para compatibilidade.)
+export function dataGrupoAutomatica(_ref = '') {
+  return '';
 }
+
+// Próxima reunião (depois de hoje) com lugar; sem calendário, é simplesmente a próxima semana.
+export function proximaRodComVaga(from = today()) {
+  if (!calendarioRod()) return nextRgo(from, false);
+  return diasRod().find((d) => d > from && !lotacaoRod(d).cheia) || '';
+}
+
+// Data a partir da qual a app envia as decisões (as reuniões anteriores não contam como «por enviar»).
+export const INICIO_ENVIO_DECISOES = '2026-12-18';
+// Decisões de um dia de reunião ainda não comunicadas (enviadas por email).
+export const decisoesPorEnviar = (d) => (d ? rgoNaData(d).filter((r) => r.decisao && !r.decisaoEnviada && !r.retro) : []);
 
 // Chamada sempre que um exame muda: se tudo estiver feito, passa o doente para o grupo.
 export function verificarEstudo(estudoId) {
@@ -939,6 +1055,7 @@ export function cirDe(rec) {
 //  · Consulta ou reestadiamento com todos os exames feitos → reunião de grupo;
 //  · neoadjuvância cujo tratamento já acabou → reestadiamento.
 export function automatizar() {
+  garantirCalendarioRod();
   const feito = [];
   for (const e of list('estudo', (x) => x.estado === 'Em estudo')) {
     if (progressoEstudo(e).pronto && verificarEstudo(e.id)) feito.push(`${e.nome}: reunião de grupo`);

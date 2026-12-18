@@ -1044,3 +1044,29 @@ table.to-bars .ic { margin-left: 6px; font-size: 12px; font-weight: 400; color: 
 .sala-ops { padding: 0 18px 4px; }
 .sala-ops .sec-title { margin-top: 14px; }
 .sala-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ── Reunião de grupo: calendário e envio das decisões (18/12/2026) ── */
+.cal-mark.cheia { background: var(--warn); }
+.cal-mark.sem { background: var(--risk); }
+.date-pick span.cheia { color: var(--warn); font-weight: 700; }
+.rod-info { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 14px; color: var(--ink-2); }
+.callout .btn { margin-left: auto; flex-shrink: 0; }
+.rod-envio { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; margin-bottom: 14px; border-radius: var(--r); background: var(--ok-wash); color: var(--ink); border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent); }
+.rod-envio > svg { color: var(--ok); flex-shrink: 0; }
+.rod-envio > span { flex: 1; min-width: 220px; }
+.decididos { margin-top: 18px; }
+.decididos-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; text-align: left; }
+.decididos-head:hover { background: var(--surface-2); }
+.decididos-head:focus-visible { outline: 2px solid var(--tejo); outline-offset: 2px; }
+.decididos-head .muted { margin-left: auto; }
+.decididos > .rows { margin-top: 10px; }
+.rod-proximas { padding: 4px 14px 14px; border-top: 1px solid var(--line-2); }
+.rod-proximas ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
+.rod-proximas button { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 7px 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
+.rod-proximas button:hover { background: var(--surface-2); }
+.rod-proximas button.on { background: var(--tejo-wash); box-shadow: inset 0 0 0 1px var(--tejo-line); }
+.rod-proximas button span { color: var(--ink-3); font-size: 13px; }
+.rod-proximas button span.cheia { color: var(--warn); font-weight: 700; }
+.rod-dia p { margin: 0 0 6px; }
+.side-warn { display: block; margin-top: 4px; font-size: 12.5px; color: var(--warn); font-weight: 600; }
+.row-side .btn + .btn { margin-top: 6px; }

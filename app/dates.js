@@ -127,3 +127,33 @@ export function fmtTime(ms) {
   const d = new Date(ms);
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+// ── Feriados (Portugal) ─────────────────────────────────────────────────────
+// Domingo de Páscoa (algoritmo de Meeus/Jones/Butcher, calendário gregoriano).
+export function pascoa(ano) {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+}
+// Feriados nacionais e o municipal indicado (MM-DD, por defeito 24 de junho, São João, Almada).
+export function feriadosPT(ano, municipal = { data: '06-24', nome: 'Feriado municipal (São João)' }) {
+  const p = pascoa(ano);
+  const fixos = [['01-01', 'Ano Novo'], ['04-25', 'Dia da Liberdade'], ['05-01', 'Dia do Trabalhador'], ['06-10', 'Dia de Portugal'], ['08-15', 'Assunção de Nossa Senhora'],
+    ['10-05', 'Implantação da República'], ['11-01', 'Todos os Santos'], ['12-01', 'Restauração da Independência'], ['12-08', 'Imaculada Conceição'], ['12-25', 'Natal']];
+  const m = new Map(fixos.map(([md, n]) => [`${ano}-${md}`, n]));
+  m.set(addDays(p, -2), 'Sexta-feira Santa');
+  m.set(p, 'Páscoa');
+  m.set(addDays(p, 60), 'Corpo de Deus');
+  if (municipal?.data) m.set(`${ano}-${municipal.data}`, municipal.nome || 'Feriado municipal');
+  return m;
+}
+const _feriados = new Map();
+export function feriadoDe(d, municipal) {
+  if (!d) return '';
+  const ano = Number(d.slice(0, 4));
+  const k = ano + '|' + (municipal?.data || '');
+  if (!_feriados.has(k)) _feriados.set(k, feriadosPT(ano, municipal));
+  return _feriados.get(k).get(d) || '';
+}

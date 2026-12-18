@@ -76,15 +76,15 @@ function Agenda({ q }) {
 }
 
 function Grupo({ q }) {
-  const data = q.data || D.nextRgo();
+  const data = q.data || D.nextRgo() || today();
   const rows = D.rgoNaData(data).sort((a, b) => a.nome.localeCompare(b.nome));
   const email = () => sendEmail({ subject: `Consulta de grupo ${fmt(data, 'dm')}`, html: `<p>${escapeHtml(fmt(data, 'long'))}</p><ul>${rows.map((r) => `<li>${escapeHtml(r.processo)}, ${escapeHtml(r.nome)}${r.tipo ? ' — ' + escapeHtml(r.tipo) : ''}</li>`).join('')}</ul>` });
   return html`
     <div class="toolbar">
       <div class="date-nav">
-        <${Btn} kind="quiet" small icon="left" title="Semana anterior" onClick=${() => setQuery({ data: addDays(data, -7) })} />
+        <${Btn} kind="quiet" small icon="left" title="Reunião anterior" onClick=${() => setQuery({ data: D.rodAnterior(data) })} />
         <${DateBox} value=${data} onChange=${(v) => v && setQuery({ data: v })} />
-        <${Btn} kind="quiet" small icon="right" title="Semana seguinte" onClick=${() => setQuery({ data: addDays(data, 7) })} />
+        <${Btn} kind="quiet" small icon="right" title="Reunião seguinte" onClick=${() => setQuery({ data: D.rodSeguinte(data) })} />
       </div>
       <span class="grow"></span>
       <span class="count">${rows.filter((r) => r.consultaMarcada).length} de ${rows.length} marcados</span>

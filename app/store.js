@@ -53,6 +53,9 @@ export function list(col, filter) {
   return filter ? all.filter(filter) : all;
 }
 
+// Existe um registo com este id, mesmo que tenha sido apagado (para não recriar o que alguém apagou).
+export const existe = (col, id) => !!store.data.collections[col]?.[id];
+
 export function get(col, id) {
   const r = store.data.collections[col]?.[id];
   return r && !r.deleted ? r : null;
@@ -75,6 +78,7 @@ export function config() {
     vale: { ...def.vale, ...(saved.vale || {}) },
     neoadj: { ...def.neoadj, ...(saved.neoadj || {}) },
     estudo: { ...def.estudo, ...(saved.estudo || {}) },
+    rod: { ...def.rod, ...(saved.rod || {}) },
     followup: { ...def.followup, ...(saved.followup || {}) },
     choices,
     acoesDecisao: { ...def.acoesDecisao, ...(saved.acoesDecisao || {}) }
