@@ -2,7 +2,7 @@
 import { list, get, insert, update, remove, config, uid, existe } from './store.js';
 import { today, addDays, diffDays, nextWeekday, weekday as weekdayOf, weekdayOfWeekAfter, fmt, ageFromBirth, feriadoDe } from './dates.js';
 import { EXAMES_PADRAO, EXAMES_REEST } from './defaults.js';
-import { estadioTNM, COMPLICACOES, CLAVIEN_LABEL, COMP_CAT, compCat, cdEvento, flagsEvento, cdMaior, cciDe, curtoEvento, pcsTexto, compDiagnostico, abordagemTexto, abordagemDe, lerDiagnostico, lerCirurgia, imc, charlsonScore, ESTOMA_PROTECAO, RECONSTRUCAO } from './clinico.js';
+import { estadioTNM, COMPLICACOES, CLAVIEN_LABEL, COMP_CAT, compCat, cdEvento, flagsEvento, cdMaior, cciDe, curtoEvento, pcsTexto, compDiagnostico, abordagemTexto, abordagemDe, lerDiagnostico, lerCirurgia, imc, charlsonScore, ESTOMA_PROTECAO, RECONSTRUCAO, grupoColon } from './clinico.js';
 
 export const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -485,6 +485,20 @@ export function pessoasPorTipo(...tipos) {
   return list('pessoas', (p) => p.ativo !== false && (!tipos.length || tipos.includes(p.tipo))).sort((a, b) => a.nome.localeCompare(b.nome));
 }
 
+// Médicos da equipa (para o médico responsável na Consulta e a equipa cirúrgica).
+export const medicosEquipa = () => pessoasPorTipo().filter((p) => !['Secretariado', 'Enfermagem'].includes(p.tipo));
+export const nomePessoa = (id) => { const p = id ? get('pessoas', id) : null; return p ? (p.abreviatura || p.nome) : ''; };
+export const nomeCompletoPessoa = (id) => (id ? get('pessoas', id)?.nome || '' : '');
+// Equipa cirúrgica de um operado: cirurgião principal, ajudantes (pessoas da equipa e outros escritos à mão) e anestesista.
+export function equipaCirurgica(o) {
+  const ajud = [...(o.ajudantesIds || []).map(nomeCompletoPessoa).filter(Boolean), ...String(o.equipaOutros || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean)];
+  return { cirurgiao: nomeCompletoPessoa(o.cirurgiaoId), ajudantes: ajud, anestesista: o.anestesista || '' };
+}
+export function equipaTexto(o) {
+  const e = equipaCirurgica(o);
+  return [e.cirurgiao && `Cirurgião: ${e.cirurgiao}`, e.ajudantes.length && `Ajudantes: ${e.ajudantes.join(', ')}`, e.anestesista && `Anestesista: ${e.anestesista}`].filter(Boolean).join(' · ');
+}
+
 // Destinatários das decisões do grupo: conta da equipa, secretariado, emails definidos e especialistas com email.
 export function emailsDecisoes(contaEquipa = '') {
   const lista = String(config().emailsDecisoes || '').split(/[;,\s]+/);
@@ -681,6 +695,15 @@ export function voltarAoEstudo(rgo, examesPedidos, notas) {
 // ── Localização nos doentes em estudo: recto e canal anal precisam de RM pélvica ──
 export const precisaRM = (loc) => loc === 'Recto' || loc === 'Canal anal';
 export const ehRM = (tipo) => /\bRM\b|resson/i.test(tipo || '');
+
+// Segmento de um estudo: o da ficha do doente (onde o formulário o grava) ou o do próprio estudo.
+export const segmentoEstudo = (e) => doenteDe(e.processo)?.segmento || e.dxLocal || '';
+// Localização para os filtros da Consulta e a estatística: «Recto», «Canal anal» ou o grupo do cólon.
+export function localFiltro(e) {
+  if (e.tipoPatologia === 'Recto' || e.tipoPatologia === 'Canal anal') return e.tipoPatologia;
+  if (e.tipoPatologia === 'Cólon') return grupoColon(segmentoEstudo(e));
+  return 'outra';
+}
 
 export function grupoLocalizacao(e) {
   if (precisaRM(e.tipoPatologia)) return 'recto';

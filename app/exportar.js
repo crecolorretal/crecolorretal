@@ -83,7 +83,7 @@ export function construirFolhas({ anonimizar = false } = {}) {
     C('Antiagregação / anticoagulação', 'text', (r) => r.f.anticoag, 18), C('Tabagismo', 'text', (r) => r.f.tabagismo, 11), C('Apresentação', 'text', (r) => r.f.apresentacao, 16),
     C('Apresentação urgente', 'text', (r) => (r.f.apresentacao ? sn(apresentacaoUrgente(r.f.apresentacao)) : ''), 8), C('CEA ao diagnóstico (ng/mL)', 'num', (r) => r.f.ceaDx, 9), C('Data do CEA', 'date', (r) => r.f.ceaDxData),
     C('RAS', 'text', (r) => r.f.ras, 14), C('BRAF', 'text', (r) => r.f.braf, 12),
-    C('Motivo da consulta', 'text', (r) => r.est.motivo, 22), C('Origem', 'text', (r) => r.est.origem, 16),
+    C('Motivo da consulta', 'text', (r) => r.est.motivo, 22), C('Origem', 'text', (r) => r.est.origem, 16), C('Médico responsável', 'text', (r) => D.nomeCompletoPessoa(r.est.medicoId), 22),
     C('Data do pedido de consulta', 'date', (r) => r.pc.pedidoConsulta), C('Data da triagem', 'date', (r) => r.pc.triagem),
     C('Data da 1.ª consulta', 'date', (r) => r.pc.primeiraConsulta), C('Data do estadiamento completo', 'date', (r) => r.pc.estadiamento),
     C('Data do 1.º grupo', 'date', (r) => r.pc.grupo1), C('Decisão do 1.º grupo', 'text', (r) => r.pc.decisaoGrupo1),
@@ -98,6 +98,7 @@ export function construirFolhas({ anonimizar = false } = {}) {
     C('Data da cirurgia', 'date', (r) => r.pc.cirurgia), C('Cirurgia', 'text', (r) => r.o.cirurgia, 30), C('Cirurgia (padronizada)', 'text', (r) => D.cirDe(r.o).cirTipo, 26), C('ICD-10-PCS', 'text', (r) => pcsTexto(r.o.pcs), 22), C('Urgente', 'text', (r) => (r.o.id ? sn(!!r.o.urgente) : ''), 8),
     C('ASA', 'text', (r) => r.o.asa, 6), C('Abordagem', 'text', (r) => D.cirDe(r.o).abordagem, 14), C('Convertida para aberta', 'text', (r) => (r.o.id && D.cirDe(r.o).abordagem ? sn(D.cirDe(r.o).convertida) : ''), 9), C('Anastomose', 'text', (r) => r.o.anastomose, 14), C('Técnica da anastomose', 'text', (r) => r.o.anastTecnica, 10),
     C('Configuração da anastomose', 'text', (r) => r.o.anastConfig, 14), C('Estoma', 'text', (r) => r.o.estoma, 20), C('Duração (min)', 'num', (r) => r.o.duracao, 9),
+    C('Cirurgião principal', 'text', (r) => (r.o.id ? D.equipaCirurgica(r.o).cirurgiao : ''), 22), C('Ajudantes', 'text', (r) => (r.o.id ? D.equipaCirurgica(r.o).ajudantes.join(', ') : ''), 30), C('Anestesista', 'text', (r) => r.o.anestesista, 18),
     C('Data da alta', 'date', (r) => r.o.dataAlta), C('Internamento (dias)', 'num', (r) => (r.o.dataAlta && r.o.dataCir ? diffDays(r.o.dataCir, r.o.dataAlta) : ''), 10),
     C('Complicações', 'text', (r) => (r.o.clavien ? (r.o.clavien !== '0' || temComplicacao(r.o) ? 'Sim' : 'Não') : ''), 10),
     ...COMPLICACOES.map((c) => C(c.label, 'text', (r) => (r.o.clavien ? sn(!!r.o[c.key]) : ''), 12)),
@@ -122,7 +123,8 @@ export function construirFolhas({ anonimizar = false } = {}) {
     C('SG desde o diagnóstico (meses)', 'num', (r) => meses(r.sgDx?.t), 12), C('SG desde o diagnóstico: óbito (1/0)', 'num', (r) => r.sgDx?.e ?? '', 10),
     C('SG desde a cirurgia (meses)', 'num', (r) => meses(r.sgCir?.t), 12), C('SG desde a cirurgia: óbito (1/0)', 'num', (r) => r.sgCir?.e ?? '', 10),
     C('SLD desde a cirurgia (meses)', 'num', (r) => meses(r.sld?.t), 12), C('SLD: evento (1/0)', 'num', (r) => r.sld?.e ?? '', 10),
-    C('Óbito ≤ 30 dias da cirurgia (1/0)', 'num', (r) => r.morte(30), 10), C('Óbito ≤ 90 dias da cirurgia (1/0)', 'num', (r) => r.morte(90), 10)
+    C('Óbito ≤ 30 dias da cirurgia (1/0)', 'num', (r) => r.morte(30), 10), C('Óbito ≤ 90 dias da cirurgia (1/0)', 'num', (r) => r.morte(90), 10),
+    C('Registo retrospetivo', 'text', (r) => (['estudo', 'rgo', 'neoadj', 'operados', 'followup'].some((col) => list(col, (x) => x.processo === r.processo && x.retro).length) ? 'Sim' : ''), 10)
   ];
   folhas.push(folha('Doentes', colsDoentes, linhas));
 
@@ -164,6 +166,7 @@ export function construirFolhas({ anonimizar = false } = {}) {
     C('Cirurgia', 'text', (o) => o.cirurgia, 30), C('Cirurgia (padronizada)', 'text', (o) => D.cirDe(o).cirTipo, 26), C('ICD-10-PCS', 'text', (o) => pcsTexto(o.pcs), 22),
     C('Oncológica', 'text', (o) => sn(!!o.oncologico), 9), C('Cirurgia principal', 'text', (o) => sn(!!(o.principal ?? o.oncologico)), 9), C('Urgente', 'text', (o) => sn(!!o.urgente), 8), C('ASA', 'text', (o) => o.asa, 6), C('Abordagem', 'text', (o) => D.cirDe(o).abordagem, 14), C('Convertida para aberta', 'text', (o) => (D.cirDe(o).abordagem ? sn(D.cirDe(o).convertida) : ''), 9),
     C('Anastomose', 'text', (o) => o.anastomose, 14), C('Técnica', 'text', (o) => o.anastTecnica, 10), C('Configuração', 'text', (o) => o.anastConfig, 14), C('Estoma', 'text', (o) => o.estoma, 20), C('Duração (min)', 'num', (o) => o.duracao, 9),
+    C('Cirurgião principal', 'text', (o) => D.equipaCirurgica(o).cirurgiao, 22), C('Ajudantes', 'text', (o) => D.equipaCirurgica(o).ajudantes.join(', '), 30), C('Anestesista', 'text', (o) => o.anestesista, 18),
     C('Data da alta', 'date', (o) => o.dataAlta), C('Internamento (dias)', 'num', (o) => (o.dataAlta ? diffDays(o.dataCir, o.dataAlta) : ''), 9),
     ...COMPLICACOES.map((c) => C(c.label, 'text', (o) => (o.clavien ? sn(!!o[c.key]) : ''), 12)), C('Outras complicações', 'text', (o) => o.compOutras, 20), C('Clavien-Dindo', 'text', (o) => o.clavien, 8),
     ...colsCirExtra((o) => o),

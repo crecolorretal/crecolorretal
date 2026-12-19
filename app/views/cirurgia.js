@@ -69,8 +69,14 @@ export function CirurgiaDialog({ close, id }) {
   const [f, setF] = useState(() => {
     const base = { asa: '', urgente: false, principal: o.principal ?? !!o.oncologico, pcs: [], abordagem: '', anastomose: '', anastTecnica: '', anastConfig: '', estoma: '', duracao: '', dataAlta: '', compSem: false, compOutras: '', clavien: '', reops: [], ...o };
     const c = cirInicial(o);
-    return { ...base, abordagem: c.abordagem, convertida: c.convertida, cirTipo: c.cirTipo, pcs: (o.pcs || []).length ? o.pcs : sug(c, o.estoma) };
+    // Equipa cirúrgica: se ainda não foi registada, parte dos cirurgiões da sala do bloco.
+    const sala = o.salaId ? get('salas', o.salaId) : null;
+    const semEquipa = !o.cirurgiaoId && !(o.ajudantesIds || []).length;
+    const equipa = semEquipa && sala?.cirurgioes?.length ? { cirurgiaoId: sala.cirurgioes[0], ajudantesIds: sala.cirurgioes.slice(1) } : { cirurgiaoId: o.cirurgiaoId || '', ajudantesIds: o.ajudantesIds || [] };
+    return { ...base, ...equipa, equipaOutros: o.equipaOutros || '', anestesista: o.anestesista || '', abordagem: c.abordagem, convertida: c.convertida, cirTipo: c.cirTipo, pcs: (o.pcs || []).length ? o.pcs : sug(c, o.estoma) };
   });
+  const medicos = D.medicosEquipa();
+  const toggleAjudante = (pid) => setF({ ...f, ajudantesIds: (f.ajudantesIds || []).includes(pid) ? f.ajudantesIds.filter((x) => x !== pid) : [...(f.ajudantesIds || []), pid] });
   const onCir = (nv, texto) => { setCx(nv); setF({ ...f, cirurgia: texto, cirTipo: nv.cirTipo, abordagem: nv.abordagem, convertida: !!nv.convertida, ...(pcsAuto ? { pcs: sug(nv, f.estoma) } : {}) }); };
   const setEstoma = (v) => setF({ ...f, estoma: v, ...(pcsAuto ? { pcs: sug(cx, v) } : {}) });
   const s = (k) => (v) => setF({ ...f, [k]: v });
@@ -79,7 +85,7 @@ export function CirurgiaDialog({ close, id }) {
     if (o.dataAlta && f.dataCir > o.dataAlta) return toast('A data da cirurgia fica depois da alta registada no Internamento.', 'warn');
     if (f.estomaEncerramento && f.estomaEncerramento < f.dataCir) return toast('A data de encerramento do estoma é anterior à cirurgia.', 'warn');
     const campos = ['dataCir', 'cirurgia', 'cirTipo', 'convertida', 'asa', 'urgente', 'principal', 'pcs', 'abordagem', 'anastomose', 'anastTecnica', 'anastConfig', 'estoma', 'duracao',
-      'perfuracao', 'estomaEncerramento', 'estomaDefinitivo'];
+      'perfuracao', 'estomaEncerramento', 'estomaDefinitivo', 'cirurgiaoId', 'ajudantesIds', 'equipaOutros', 'anestesista'];
     const patch = {};
     for (const k of campos) if (JSON.stringify(f[k] ?? '') !== JSON.stringify(o[k] ?? '')) patch[k] = f[k];
     if (semAnast) { if (o.anastTecnica) patch.anastTecnica = ''; if (o.anastConfig) patch.anastConfig = ''; }
@@ -117,6 +123,15 @@ export function CirurgiaDialog({ close, id }) {
       ${D.estomaTemporario(f) && html`<${Field} label=${f.estoma === 'Colostomia terminal' ? 'Reconstrução do trânsito' : 'Encerramento do estoma'} hint=${estInfo?.fechado && !f.estomaEncerramento ? `Cirurgia de reconstrução registada a ${fmt(estInfo.fechado, 'dmY')}` : 'Data da cirurgia'}><${DateInput} value=${f.estomaEncerramento} onChange=${s('estomaEncerramento')} /><//>
         <div class="field span-3 checks-inline"><${Check} checked=${!!f.estomaDefinitivo} onChange=${s('estomaDefinitivo')} label="Ficou definitivo (não vai ser encerrado nem reconstruído)" /></div>`}
       <${Field} label="Perfuração do tumor / peça" className="span-2"><${Seg} small value=${f.perfuracao} onChange=${s('perfuracao')} options=${PERFURACAO.map((x) => ({ value: x, label: x === 'Não' ? 'Não' : x.replace('Perfuração ', '') }))} /><//>
+    </div>
+    <h3 class="form-sec">Equipa cirúrgica</h3>
+    <div class="form-grid form-grid-4">
+      <${Field} label="Cirurgião principal"><${Select} value=${f.cirurgiaoId} onChange=${(v) => setF({ ...f, cirurgiaoId: v, ajudantesIds: (f.ajudantesIds || []).filter((x) => x !== v) })} options=${medicos.map((p) => ({ value: p.id, label: p.nome }))} placeholder="—" /><//>
+      <div class="field span-3"><span class="field-label">Ajudantes</span>
+        <div class="equipa-pills">${medicos.filter((p) => p.id !== f.cirurgiaoId).map((p) => html`<button type="button" class=${'opt-pill' + ((f.ajudantesIds || []).includes(p.id) ? ' on' : '')} aria-pressed=${(f.ajudantesIds || []).includes(p.id)} onClick=${() => toggleAjudante(p.id)}>${p.nome}<small>${p.tipo === 'Especialista' ? '' : ' · ' + p.tipo.replace('Interno ', '')}</small></button>`)}
+          ${!medicos.length && html`<span class="muted small">Acrescenta as pessoas da equipa em Equipa para as escolheres aqui.</span>`}</div></div>
+      <${Field} label="Outros elementos" className="span-2" hint="Quem não está na lista da Equipa, separados por vírgulas."><${Input} value=${f.equipaOutros} onInput=${s('equipaOutros')} /><//>
+      <${Field} label="Anestesista" className="span-2"><${Input} value=${f.anestesista} onInput=${s('anestesista')} /><//>
     </div>
     <div class="internamento-resumo">
       <div>

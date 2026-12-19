@@ -131,6 +131,7 @@ function SalaDetail({ sala, marcar }) {
       <ul class="rows compact">${operados.map((o) => html`<li class="row" key=${o.id}>
         <div class="row-main"><${Pt} processo=${o.processo} nome=${o.nome} sub=${D.subDoente(o.processo, o.idade)} />
           <p class="row-dx">${o.cirurgia || o.diagnostico}${o.retro ? html` <span class="muted small">· registo do passado</span>` : ''}</p>
+          ${D.equipaTexto(o) && html`<p class="row-equipa">${D.equipaTexto(o)}</p>`}
           <div class="row-meta">${o.clavien && html`<${CdChip} cd=${o.clavien} />`}${D.registoEmFalta(o).length > 0 && html`<${Chip} tone="warn">registo incompleto<//>`}${!o.dataAlta && o.tipoAdmissao !== 'Ambulatório' && html`<${Chip} tone="warn">alta por registar<//>`}</div></div>
         <div class="row-actions">
           <${Btn} kind="quiet" small icon="edit" title="Registo operatório" onClick=${() => abrirRegisto(o.id)} />
@@ -271,7 +272,7 @@ function Historico() {
       <header class="panel-head"><h2>${busca ? 'Pesquisa' : 'Operados a ' + fmt(dia, 'long')}</h2><div class="head-tools"><${Search} value=${busca} onInput=${setBusca} placeholder="Procurar em todos os operados" /><${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarOperados(busca ? 'Operados - pesquisa' : 'Operados ' + dia, rows, { histologia: true })} />
         ${!busca && dia <= today() && html`<${Btn} kind="ghost" small icon="undo" onClick=${() => abrirCirurgiaPassada({ data: dia })}>Registar cirurgia neste dia<//>`}</div></header>
       ${rows.length === 0 ? html`<p class="muted pad">Sem cirurgias registadas.</p>` : html`<ul class="rows compact">${rows.map((o) => html`<li class="row" key=${o.id}>
-        <div class="row-main"><${Pt} processo=${o.processo} nome=${o.nome} sub=${busca ? fmt(o.dataCir, 'dmy') : ''} /><p class="row-dx">${o.diagnostico}<span class="muted"> — ${o.cirurgia}</span></p>
+        <div class="row-main"><${Pt} processo=${o.processo} nome=${o.nome} sub=${busca ? fmt(o.dataCir, 'dmy') : ''} /><p class="row-dx">${o.diagnostico}<span class="muted"> — ${o.cirurgia}</span></p>${D.equipaTexto(o) && html`<p class="row-equipa">${D.equipaTexto(o)}</p>`}
           <div class="row-meta"><span class="muted">${[o.local, TIPO_SALA_LABEL[o.tipoSala] || o.tipoSala, o.producao].filter(Boolean).join(' · ')}</span>${o.histologiaPendente && html`<${Chip} tone="info">histologia pendente<//>`}</div></div>
         <div class="row-actions"><${Btn} kind="quiet" small icon="edit" title="Corrigir" onClick=${() => openDialog(OperadoForm, { id: o.id })} /></div>
       </li>`)}</ul>`}

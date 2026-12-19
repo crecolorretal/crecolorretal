@@ -84,6 +84,19 @@ const DO_LOCAL = {
 export const TODOS_SEGMENTOS = Object.values(SEGMENTOS).flat().map(([x]) => x);
 export const grupoDoSegmento = (seg) => Object.keys(SEGMENTOS).find((g) => SEGMENTOS[g].some(([x]) => x === seg)) || '';
 
+// Grupos de localização do cólon usados nos filtros e na estatística (o cego vai com o ascendente).
+export const GRUPOS_COLON = [
+  { key: 'ascendente', label: 'Cego e ascendente', segs: ['Cego', 'Cólon ascendente'] },
+  { key: 'hepatico', label: 'Ângulo hepático', segs: ['Ângulo hepático'] },
+  { key: 'transverso', label: 'Transverso', segs: ['Cólon transverso'] },
+  { key: 'esplenico', label: 'Ângulo esplénico', segs: ['Ângulo esplénico'] },
+  { key: 'descendente', label: 'Descendente', segs: ['Cólon descendente'] },
+  { key: 'sigmoide', label: 'Sigmoide', segs: ['Sigmoide'] },
+  { key: 'outro', label: 'Outras (apêndice, sobrepostas, não especificado)', segs: ['Apêndice', 'Lesões sobrepostas do cólon', 'Cólon, não especificado'] }
+];
+export const grupoColon = (seg) => (seg ? (GRUPOS_COLON.find((g) => g.segs.includes(seg))?.key || 'outro') : 'sem');
+export const labelGrupoColon = (k) => (k === 'sem' ? 'Sem segmento registado' : GRUPOS_COLON.find((g) => g.key === k)?.label || k);
+
 export function compDiagnostico(tipo, local, livre = '') {
   if (!tipo || tipo === 'Outro') return String(livre || '').trim();
   if (!local) return tipo;

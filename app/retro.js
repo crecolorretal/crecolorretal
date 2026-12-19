@@ -93,7 +93,7 @@ export function registarRetro(d) {
     const c = d.consulta;
     const e = insert('estudo', D.novoEstudo({
       processo, nome, idade: idadeEm(c.dataConsulta), dataPedidoConsulta: c.dataPedidoConsulta || '', dataTriagem: c.dataTriagem || '', dataConsulta: c.dataConsulta || '',
-      origem: c.origem || '', motivo: c.motivo || '', tipoPatologia, suspeita: dxCampos.diagnostico, dxTipo: dxCampos.dxTipo, dxLocal: dxCampos.dxLocal,
+      origem: c.origem || '', motivo: c.motivo || '', medicoId: c.medicoId || '', tipoPatologia, suspeita: dxCampos.diagnostico, dxTipo: dxCampos.dxTipo, dxLocal: dxCampos.dxLocal,
       estado: 'Concluído', motivoSaida: 'Registo retrospetivo', retro: true
     }));
     let ordem = 0;
@@ -131,6 +131,7 @@ export function registarRetro(d) {
       notas: c.notas || '', histologia: false, retro: true
     }, sala);
     if (c.dataAlta) update('operados', op.id, { dataAlta: c.dataAlta });
+    if (c.cirurgiaoId) update('operados', op.id, { cirurgiaoId: c.cirurgiaoId });
     if (c.semComplicacoes) D.guardarComplicacoes(op.id, { complicacoes: [], semComplicacoes: true });
     out.operadoId = op.id;
   }

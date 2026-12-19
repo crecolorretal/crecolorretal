@@ -56,6 +56,7 @@ function OperadoRow({ o }) {
     <div class="row-main">
       <${Pt} processo=${o.processo} nome=${o.nome} sub=${D.subDoente(o.processo, o.idade)} />
       <p class="row-dx">${o.cirurgia || o.diagnostico}<span class="muted"> · ${fmt(o.dataCir, 'dmY')}${o.urgente ? ' · urgente' : ''}</span></p>
+      ${D.equipaTexto(o) && html`<p class="row-equipa">${D.equipaTexto(o)}</p>`}
       <div class="row-meta">
         ${o.asa && html`<${Chip}>ASA ${o.asa}<//>`}
         ${abordagemTexto(o) && html`<${Chip} tone=${abordagemDe(o).convertida ? 'warn' : 'neutral'}>${abordagemTexto(o).toLowerCase()}<//>`}

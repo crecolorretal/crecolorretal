@@ -30,10 +30,10 @@ function estadoInicial() {
   return {
     processo: '', nome: '', oncologico: true,
     secoes: { consulta: true, reunioes: true, neoadj: false, cirurgia: true, seguimento: false },
-    consulta: { origem: '', motivo: '', dataPedidoConsulta: '', dataTriagem: '', dataConsulta: '', exames: { colono: '', tc: '', rm: '' } },
+    consulta: { origem: '', motivo: '', medicoId: '', dataPedidoConsulta: '', dataTriagem: '', dataConsulta: '', exames: { colono: '', tc: '', rm: '' } },
     reunioes: [reuniaoVazia()],
     neoadj: { tipo: '', dataInicio: '', dataFim: '', notas: '' },
-    cirurgia: { dataCir: '', salaId: '', cirurgia: '', cirTipo: '', abordagem: '', convertida: false, urgente: false, tipoAdmissao: 'Convencional', dataLIC: '', dataAlta: '', semComplicacoes: false, notas: '' },
+    cirurgia: { dataCir: '', salaId: '', cirurgia: '', cirTipo: '', abordagem: '', convertida: false, urgente: false, tipoAdmissao: 'Convencional', dataLIC: '', dataAlta: '', semComplicacoes: false, cirurgiaoId: '', notas: '' },
     seguimento: { status: 'Vivo sem doença', adjuvancia: '', dataUltimaConsulta: '', proximaConsulta: '', dataObito: '', causaObito: '', notas: '' }
   };
 }
@@ -145,7 +145,7 @@ function RetroForm() {
       <div class="form-grid form-grid-4">
         <${Field} label="Origem"><${Select} value=${f.consulta.origem} onChange=${setIn('consulta', 'origem')} options=${choices('origemEstudo')} placeholder="—" /><//>
         <${Field} label="Motivo"><${Select} value=${f.consulta.motivo} onChange=${setIn('consulta', 'motivo')} options=${choices('motivoConsulta')} placeholder="—" /><//>
-        <span class="span-2"></span>
+        <${Field} label="Médico responsável" className="span-2"><${Select} value=${f.consulta.medicoId} onChange=${setIn('consulta', 'medicoId')} options=${D.medicosEquipa().map((p) => ({ value: p.id, label: p.nome }))} placeholder="—" /><//>
         <${Field} label="Pedido de consulta"><${DateInput} value=${f.consulta.dataPedidoConsulta} onChange=${setIn('consulta', 'dataPedidoConsulta')} /><//>
         <${Field} label="Triagem"><${DateInput} value=${f.consulta.dataTriagem} onChange=${setIn('consulta', 'dataTriagem')} /><//>
         <${Field} label="1.ª consulta"><${DateInput} value=${f.consulta.dataConsulta} onChange=${setIn('consulta', 'dataConsulta')} /><//>
@@ -186,7 +186,8 @@ function RetroForm() {
         <${Field} label="Data da LIC" hint="Opcional: entra no tempo de espera."><${DateInput} value=${c.dataLIC} onChange=${setIn('cirurgia', 'dataLIC')} /><//>
         <${Field} label="Data da alta"><${DateInput} value=${c.dataAlta} onChange=${setIn('cirurgia', 'dataAlta')} /><//>
         <div class="field span-2 checks-inline"><${Check} checked=${c.semComplicacoes} onChange=${setIn('cirurgia', 'semComplicacoes')} label="Sem complicações até aos 30 dias" /></div>
-        <${Field} label="Notas" wide><${Input} value=${c.notas} onInput=${setIn('cirurgia', 'notas')} /><//>
+        <${Field} label="Cirurgião principal" className="span-2"><${Select} value=${c.cirurgiaoId} onChange=${setIn('cirurgia', 'cirurgiaoId')} options=${D.medicosEquipa().map((p) => ({ value: p.id, label: p.nome }))} placeholder="—" /><//>
+        <${Field} label="Notas" className="span-2"><${Input} value=${c.notas} onInput=${setIn('cirurgia', 'notas')} /><//>
       </div>
       <p class="muted small">Se houve complicações, regista-as a seguir (cada uma com o tratamento, para o Clavien-Dindo automático). ASA, ICD-10, anastomose e estoma completam-se no registo operatório.</p>
     </section>`}

@@ -124,7 +124,7 @@ const colsOperado = () => [
   C('Data da cirurgia', 'date', (o) => o.dataCir), ...colsDoente(), ...colsDx(), ...colsCir(true), C('ICD-10-PCS', 'text', (o) => pcsTexto(o.pcs), 22),
   C('Oncológica', 'text', (o) => sn(!!o.oncologico), 9), C('Urgente', 'text', (o) => sn(!!o.urgente), 8), C('ASA', 'text', (o) => o.asa, 6),
   C('Anastomose', 'text', (o) => o.anastomose, 14), C('Técnica', 'text', (o) => o.anastTecnica, 10), C('Configuração', 'text', (o) => o.anastConfig, 14), C('Estoma', 'text', (o) => o.estoma, 20),
-  C('Duração (min)', 'num', (o) => o.duracao, 9), C('Data da alta', 'date', (o) => o.dataAlta), C('Internamento (dias)', 'num', (o) => (o.dataAlta ? diffDays(o.dataCir, o.dataAlta) : ''), 9),
+  C('Duração (min)', 'num', (o) => o.duracao, 9), C('Cirurgião principal', 'text', (o) => D.equipaCirurgica(o).cirurgiao, 22), C('Ajudantes', 'text', (o) => D.equipaCirurgica(o).ajudantes.join(', '), 30), C('Anestesista', 'text', (o) => o.anestesista, 18), C('Data da alta', 'date', (o) => o.dataAlta), C('Internamento (dias)', 'num', (o) => (o.dataAlta ? diffDays(o.dataCir, o.dataAlta) : ''), 9),
   C('Complicações', 'text', (o) => (o.clavien ? sn(o.clavien !== '0' || temComplicacao(o)) : ''), 10), ...COMPLICACOES.map((c) => C(c.label, 'text', (o) => (o.clavien ? sn(!!o[c.key]) : ''), 12)),
   C('Outras complicações', 'text', (o) => o.compOutras, 20), C('Clavien-Dindo', 'text', (o) => o.clavien, 8), C('Clavien-Dindo ≥ III', 'text', (o) => (o.clavien ? sn(clavienGrave(o.clavien)) : ''), 9),
   C('Grau ISREC', 'text', (o) => o.deiscenciaGrau, 7), C('Transfusão', 'text', (o) => o.transfusao, 8), C('Perfuração do tumor/peça', 'text', (o) => o.perfuracao, 16),

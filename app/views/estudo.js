@@ -1,5 +1,5 @@
 import { html, useState } from '../../vendor/ui.js';
-import { list, get, insert, update, remove, choices, config } from '../store.js';
+import { list, get, insert, update, remove, choices, config, store } from '../store.js';
 import { useDB, useRoute, setQuery, go, PageHead, Tabs, Btn, Search, Seg, Pt, Chip, Dot, InlineText, Select, Check, Empty, Icon, openDialog, toast, confirmDialog, PtLinks, Modal, Field, Input, TextArea, DateInput, DateBox } from '../ui/kit.js';
 import { today, fmt, diffDays } from '../dates.js';
 import * as D from '../domain.js';
@@ -7,7 +7,7 @@ import { ESTADOS_EXAME } from '../defaults.js';
 import { pickRgoDate, perguntarDiscussao, DecisionDialog } from './dialogs.js';
 import { CamposFicha, CamposCondicao } from './doentes.js';
 import { DxPicker, dxInicial } from './padroes.js';
-import { compDiagnostico } from '../clinico.js';
+import { compDiagnostico, GRUPOS_COLON, labelGrupoColon } from '../clinico.js';
 import { RESPOSTA, MRF, MRTRG } from '../clinico.js';
 import { ageFromBirth } from '../dates.js';
 import { ExcelBtn, exportarEstudos } from '../listas-excel.js';
@@ -122,7 +122,9 @@ function TemposAcesso({ e }) {
 // ── Doente em estudo (novo / editar), com a lista de exames ─────────────────
 function EstudoForm({ close, id, preset = '' }) {
   const cur = id ? get('estudo', id) : null;
-  const [f, setF] = useState(cur ? { ...cur } : D.novoEstudo({ medicoId: '', tipoPatologia: preset }));
+  // Novo doente: o médico responsável é, por defeito, quem está a usar a app (se for médico).
+  const euMedico = store.user?.pessoaId && D.medicosEquipa().some((p) => p.id === store.user.pessoaId) ? store.user.pessoaId : '';
+  const [f, setF] = useState(cur ? { ...cur } : D.novoEstudo({ medicoId: euMedico, tipoPatologia: preset }));
   const reest = f.fase === 'reestadiamento';
   const fichaDe = (proc, loc) => { const d = D.doenteDe(proc); return D.novaFicha({ ...(d || {}), localizacao: loc || d?.localizacao || '' }); };
   const [p, setP] = useState(() => fichaDe(cur?.processo, cur?.tipoPatologia || preset));
@@ -298,11 +300,36 @@ function EstudoRow({ e }) {
   </li>`;
 }
 
+// Filtro por médico responsável (especialista): «Todos», cada médico com doentes ou especialista, e «Sem médico».
+const okMedico = (e, med) => !med || (med === 'sem' ? !e.medicoId : e.medicoId === med);
+function opcoesMedico(base) {
+  const eu = store.user?.pessoaId;
+  const n = (id) => base.filter((e) => okMedico(e, id)).length;
+  const meds = D.medicosEquipa().filter((p) => p.tipo === 'Especialista' || n(p.id) > 0)
+    .sort((a, b) => (a.id === eu ? -1 : b.id === eu ? 1 : a.nome.localeCompare(b.nome)));
+  return [{ value: '', label: 'Todos os médicos' },
+    ...meds.map((p) => ({ value: p.id, label: `${p.nome}${p.id === eu ? ' (eu)' : ''} · ${n(p.id)}` })),
+    ...(n('sem') ? [{ value: 'sem', label: `Sem médico atribuído · ${n('sem')}` }] : [])];
+}
+
+// Opções do filtro de localização de cada separador, com o número de doentes em cada uma.
+function opcoesLocal(grupo, base) {
+  const n = (k) => base.filter((e) => D.localFiltro(e) === k).length;
+  const ops = grupo === 'recto' ? ['Recto', 'Canal anal'].map((k) => ({ value: k, label: k }))
+    : grupo === 'colon' ? [...GRUPOS_COLON.map((g) => ({ value: g.key, label: g.key === 'outro' ? 'Outras' : g.label })), { value: 'sem', label: 'Sem segmento' }] : [];
+  return ops.map((o) => ({ ...o, n: n(o.value) })).filter((o) => o.n > 0 || (o.value !== 'sem' && o.value !== 'outro'));
+}
+
 function Ativos({ q, grupo }) {
   const [busca, setBusca] = useState('');
   const filtro = q.f || 'todos';
-  const rows = D.estudosAtivos()
-    .filter((e) => D.grupoLocalizacao(e) === grupo)
+  const loc = q.loc || '';
+  const med = q.med || '';
+  const doGrupo = D.estudosAtivos().filter((e) => D.grupoLocalizacao(e) === grupo);
+  const locais = opcoesLocal(grupo, doGrupo);
+  const rows = doGrupo
+    .filter((e) => !loc || D.localFiltro(e) === loc)
+    .filter((e) => okMedico(e, med))
     .filter((e) => D.matches(busca, e.processo, e.nome, e.suspeita, e.motivo))
     .filter((e) => {
       if (filtro === 'todos') return true;
@@ -316,19 +343,31 @@ function Ativos({ q, grupo }) {
     <div class="toolbar">
       <${Seg} value=${filtro} onChange=${(v) => setQuery({ f: v })} options=${[{ value: 'todos', label: 'Todos' }, { value: 'porpedir', label: 'Com exames por pedir' }, { value: 'atrasados', label: 'Atrasados' }]} />
       <${Search} value=${busca} onInput=${setBusca} />
+      <${Select} value=${med} onChange=${(v) => setQuery({ med: v })} options=${opcoesMedico(doGrupo)} title="Médico responsável" />
       <span class="count">${rows.length} ${rows.length === 1 ? 'doente' : 'doentes'}</span>
-      <${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarEstudos('Consulta - ' + ({ recto: 'Recto e canal anal', colon: 'Cólon', outro: 'Outras localizações' }[grupo] || grupo), rows)} />
+      <${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarEstudos('Consulta - ' + ({ recto: 'Recto e canal anal', colon: 'Cólon', outro: 'Outras localizações' }[grupo] || grupo) + (loc ? ' - ' + (grupo === 'colon' ? labelGrupoColon(loc) : loc) : '') + (med ? ' - ' + (med === 'sem' ? 'sem médico' : D.nomePessoa(med)) : ''), rows)} />
     </div>
+    ${locais.length > 0 && html`<div class="loc-filtro" role="group" aria-label="Filtrar por localização">
+      <button type="button" class=${'loc-pill' + (!loc ? ' on' : '')} aria-pressed=${!loc} onClick=${() => setQuery({ loc: '' })}>Todas <small>${doGrupo.length}</small></button>
+      ${locais.map((o) => html`<button type="button" class=${'loc-pill' + (loc === o.value ? ' on' : '') + (o.n ? '' : ' vazio')} aria-pressed=${loc === o.value} onClick=${() => setQuery({ loc: loc === o.value ? '' : o.value })}>${o.label} <small>${o.n}</small></button>`)}
+    </div>`}
     <p class="callout small"><${Icon} name="route" /><span>Carrega num exame para avançar o estado: <strong>por pedir → pedido → marcado → feito</strong>. O lápis abre as datas e o resultado. Quando tudo estiver feito, o doente passa sozinho para a reunião de grupo.</span></p>
     ${rows.length === 0 ? html`<${Empty} icon="search" title=${filtro === 'todos' ? 'Sem doentes nesta lista' : 'Nenhum doente com este filtro'} action=${html`<${Btn} kind="primary" icon="plus" onClick=${() => openDialog(EstudoForm, { preset: grupo === 'recto' ? 'Recto' : grupo === 'colon' ? 'Cólon' : '' })}>Novo doente<//>`}>Doentes vistos em consulta que ainda precisam de exames de estadiamento antes do grupo.<//>` : html`<ul class="rows">${rows.map((e) => html`<${EstudoRow} e=${e} key=${e.id} />`)}</ul>`}`;
 }
 
+const LOCAIS_HIST = [{ value: '', label: 'Todas as localizações' }, { value: 'Recto', label: 'Recto' }, { value: 'Canal anal', label: 'Canal anal' }, { value: 'colon', label: 'Cólon (todo)' },
+  ...GRUPOS_COLON.map((g) => ({ value: g.key, label: 'Cólon · ' + (g.key === 'outro' ? 'outras' : g.label.toLowerCase()) })), { value: 'outra', label: 'Outras / por classificar' }];
+
 function Historico({ fase = 'inicial' }) {
   const [busca, setBusca] = useState('');
-  const rows = list('estudo', (e) => e.estado !== 'Em estudo' && (fase === 'reestadiamento') === (e.fase === 'reestadiamento') && D.matches(busca, e.processo, e.nome, e.suspeita)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 200);
+  const [loc, setLoc] = useState('');
+  const [med, setMed] = useState('');
+  const okLoc = (e) => !loc || (loc === 'colon' ? e.tipoPatologia === 'Cólon' : D.localFiltro(e) === loc);
+  const base = list('estudo', (e) => e.estado !== 'Em estudo' && (fase === 'reestadiamento') === (e.fase === 'reestadiamento'));
+  const rows = base.filter((e) => okLoc(e) && okMedico(e, med) && D.matches(busca, e.processo, e.nome, e.suspeita)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, loc || med ? 1000 : 200);
   const tone = { 'No grupo': 'info', 'Concluído': 'ok', 'Cancelado': 'neutral' };
   return html`
-    <div class="toolbar"><${Search} value=${busca} onInput=${setBusca} /><span class="grow"></span><${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarEstudos(fase === 'reestadiamento' ? 'Reestadiamento - ja no grupo' : 'Consulta - ja no grupo', rows)} /></div>
+    <div class="toolbar"><${Search} value=${busca} onInput=${setBusca} />${fase !== 'reestadiamento' && html`<${Select} value=${loc} onChange=${setLoc} options=${LOCAIS_HIST} />`}<${Select} value=${med} onChange=${setMed} options=${opcoesMedico(base)} title="Médico responsável" /><span class="grow"></span><${ExcelBtn} small disabled=${!rows.length} onClick=${() => exportarEstudos(fase === 'reestadiamento' ? 'Reestadiamento - ja no grupo' : 'Consulta - ja no grupo', rows)} /></div>
     ${rows.length === 0 ? html`<${Empty} icon="search" title="Ainda nenhum doente passou ao grupo" />` : html`<div class="table-wrap"><table class="table">
       <thead><tr><th>Doente</th><th>Diagnóstico</th><th>Motivo</th><th>1.ª consulta</th><th>Exames</th><th>Estado</th><th></th></tr></thead>
       <tbody>${rows.map((e) => {

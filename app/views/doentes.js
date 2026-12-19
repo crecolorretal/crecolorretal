@@ -181,6 +181,7 @@ export function DoentesView() {
     .sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
   return html`<div>
     <${PageHead} title="Doentes" sub="Todos os doentes registados, com a ficha e o percurso de cada um">
+      <${Btn} kind="ghost" icon="download" title="Um ficheiro com todos os dados: uma linha por doente e uma folha por módulo" onClick=${async () => { const m = await import('./estatistica.js'); openDialog(m.ExportDialog); }}>Excel com todos os dados<//>
       <${Btn} kind="primary" icon="plus" onClick=${() => openDialog(FichaDialog, {})}>Novo doente<//>
     <//>
     <div class="toolbar">

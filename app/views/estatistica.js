@@ -6,7 +6,7 @@ import * as A from '../analise.js';
 import { exportarExcel } from '../exportar.js';
 import { today, fmt, diffDays, monthNames } from '../dates.js';
 import * as D from '../domain.js';
-import { COMP_CAT, compCat, CLAVIEN_LABEL, ABORDAGEM, curtoEvento } from '../clinico.js';
+import { COMP_CAT, compCat, CLAVIEN_LABEL, ABORDAGEM, curtoEvento, GRUPOS_COLON, labelGrupoColon, SEGMENTOS, DX_ONCOLOGICOS } from '../clinico.js';
 import { TIPO_SALA_LABEL } from '../defaults.js';
 
 function median(arr) {
@@ -94,6 +94,9 @@ export function EstatisticaView() {
   const esperaOnc = median(operados.filter((o) => o.oncologico && o.dataLIC).map((o) => diffDays(o.dataLIC, o.dataCir)));
   const esperaNonc = median(operados.filter((o) => !o.oncologico && o.dataLIC).map((o) => diffDays(o.dataLIC, o.dataCir)));
 
+  const consultas = list('estudo', (e) => ehConsulta(e) && inP(e.dataConsulta));
+  const consultasAno = list('estudo', (e) => ehConsulta(e) && e.dataConsulta?.startsWith(ano === 'todos' ? t.slice(0, 4) : ano));
+  const consultasSemData = list('estudo', (e) => ehConsulta(e) && !e.dataConsulta).length;
   const ativos = D.ativosNaLista();
   const semBloco = ativos.filter((e) => !e.salaId);
   const rgo = D.todasDiscussoes().filter((d) => inP(d.data)).map((d) => ({ ...d, ...(get('rgo', d.rgoId) || {}), dataGrupo: d.data, decisao: d.decisao, tipo: d.tipo || get('rgo', d.rgoId)?.tipo }));
@@ -108,7 +111,7 @@ export function EstatisticaView() {
   const opsPeriodo = operados;
   const exportarStats = () => {
     try {
-      const f = folhasEstatistica({ periodo, inP, operados, porMes, ano, prod, salasVazias, esperaOnc, esperaNonc, adiados, ativos, semBloco, rgo, salaKey });
+      const f = folhasEstatistica({ periodo, inP, operados, porMes, ano, prod, salasVazias, esperaOnc, esperaNonc, adiados, ativos, semBloco, rgo, salaKey, consultas, consultasAno });
       descarregar('Estatisticas ' + (pref || 'todos os anos'), f);
       toast(`Estatísticas descarregadas: ${f.length} folhas.`);
     } catch (e) { console.error(e); toast('Não foi possível exportar: ' + e.message, 'risk'); }
@@ -120,7 +123,7 @@ export function EstatisticaView() {
       <${ExcelBtn} label="Estatísticas em Excel" onClick=${exportarStats} />
       <${Btn} kind="primary" icon="download" onClick=${() => openDialog(ExportDialog)}>Base de dados em Excel<//>
     <//>
-    <${Tabs} value=${tab} onChange=${setTab} tabs=${[{ value: 'producao', label: 'Produção' }, { value: 'adiamentos', label: 'Adiamentos', n: adiados.length }, { value: 'lista', label: 'Lista de espera' }, { value: 'grupo', label: 'Grupo oncológico' },
+    <${Tabs} value=${tab} onChange=${setTab} tabs=${[{ value: 'consultas', label: 'Consultas', n: consultas.length }, { value: 'producao', label: 'Produção' }, { value: 'adiamentos', label: 'Adiamentos', n: adiados.length }, { value: 'lista', label: 'Lista de espera' }, { value: 'grupo', label: 'Grupo oncológico' },
       { value: 'tempos', label: 'Tempos do percurso' }, { value: 'cirurgia', label: 'Morbimortalidade' }, { value: 'complicacoes', label: 'Complicações por cirurgia' }, { value: 'indicadores', label: 'Indicadores' }, { value: 'sobrevida', label: 'Sobrevida' }]} />
     ${tab === 'producao' && html`
       <div class="stats-row">
@@ -140,7 +143,11 @@ export function EstatisticaView() {
           <thead><tr><th>Produção</th><th>Local</th><th>Período</th><th class="num">Salas</th><th class="num">Doentes</th><th class="num">Rácio</th></tr></thead>
           <tbody>${prod.map((g) => html`<tr><td>${g.producao}</td><td>${g.local}</td><td>${TIPO_SALA_LABEL[g.tipoSala] || g.tipoSala}</td><td class="num">${g.nSalas}</td><td class="num">${g.doentes}</td><td class="num">${g.racio.toFixed(2).replace('.', ',')}</td></tr>`)}</tbody>
         </table></div>`}
-      </section>`}
+      </section>
+      <div class="split split-even">
+        <section class="panel"><header class="panel-head"><h2>Por cirurgião principal</h2></header><${Bars} rows=${porCirurgiao(operados)} /></section>
+        <section class="panel"><header class="panel-head"><h2>Participação na equipa</h2><span class="muted small">cirurgião ou ajudante</span></header><${Bars} rows=${porParticipacao(operados)} /></section>
+      </div>`}
     ${tab === 'adiamentos' && html`
       <section class="panel"><header class="panel-head"><h2>Motivos</h2></header><${Bars} rows=${countBy(adiados, (a) => a.motivo)} /></section>
       <section class="panel"><header class="panel-head"><h2>Doentes adiados</h2></header>
@@ -168,6 +175,7 @@ export function EstatisticaView() {
         <section class="panel"><header class="panel-head"><h2>Decisões</h2></header><${Bars} rows=${countBy(rgo.filter((r) => r.decisao), (r) => r.decisao)} /></section>
         <section class="panel"><header class="panel-head"><h2>Tipo de discussão</h2></header><${Bars} rows=${countBy(rgo, (r) => r.tipo)} /></section>
       </div>`}
+    ${tab === 'consultas' && html`<${Consultas} rows=${consultas} anoRows=${consultasAno} ano=${ano} semData=${consultasSemData} />`}
     ${tab === 'tempos' && html`<${Tempos} inP=${inP} periodo=${periodo} />`}
     ${tab === 'cirurgia' && html`<${Morbimortalidade} ops=${opsPeriodo} periodo=${periodo} />`}
     ${tab === 'indicadores' && html`<${Indicadores} ops=${opsPeriodo} inP=${inP} periodo=${periodo} />`}
@@ -522,12 +530,86 @@ function Sobrevida({ anos }) {
 
 // ── Exportação das estatísticas (o que está nos separadores, com os filtros atuais) ──
 const pctN = (p) => (p && p.de ? Math.round((p.taxa * 1000)) / 10 : '');
+// ── Equipa cirúrgica ──
+const porCirurgiao = (ops) => countBy(ops, (o) => D.equipaCirurgica(o).cirurgiao || 'Sem cirurgião registado');
+function porParticipacao(ops) {
+  const m = new Map();
+  for (const o of ops) {
+    const e = D.equipaCirurgica(o);
+    for (const nome of new Set([e.cirurgiao, ...e.ajudantes].filter(Boolean))) m.set(nome, (m.get(nome) || 0) + 1);
+  }
+  return [...m].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
+}
+
+// ── Consultas (1.ªs consultas, contadas pela data da consulta) ───────────────
+const LOCS = ['Cólon', 'Recto', 'Canal anal', 'Outra'];
+const locDe = (e) => (['Cólon', 'Recto', 'Canal anal'].includes(e.tipoPatologia) ? e.tipoPatologia : 'Outra');
+const locLabel = (l) => (l === 'Outra' ? 'Outra / por classificar' : l);
+const dxDe = (e) => e.dxTipo || 'Por classificar';
+const ehConsulta = (e) => e.fase !== 'reestadiamento' && e.estado !== 'Cancelado';
+
+export function contagensConsultas(rows) {
+  const colon = rows.filter((e) => locDe(e) === 'Cólon');
+  const recto = rows.filter((e) => locDe(e) === 'Recto');
+  const segsRecto = SEGMENTOS.Recto.map(([x]) => x);
+  const porDx = countBy(rows, dxDe);
+  return {
+    porLocal: LOCS.map((l) => ({ label: locLabel(l), value: rows.filter((e) => locDe(e) === l).length })).filter((r) => r.value || r.label !== locLabel('Outra')),
+    porSegmento: [...GRUPOS_COLON.map((g) => g.key), 'sem'].map((k) => ({ label: labelGrupoColon(k), value: colon.filter((e) => D.localFiltro(e) === k).length })).filter((r) => r.value || !['sem', labelGrupoColon('outro')].includes(r.label)),
+    porRecto: [...segsRecto, ''].map((sg) => ({ label: sg || 'Sem segmento registado', value: recto.filter((e) => { const x = D.segmentoEstudo(e); return sg ? x === sg : !segsRecto.includes(x); }).length })).filter((r) => r.value || r.label !== 'Sem segmento registado'),
+    porDx,
+    porMotivo: countBy(rows, (e) => e.motivo || 'Sem motivo registado'),
+    porOrigem: countBy(rows, (e) => e.origem || 'Sem origem registada'),
+    porMedico: countBy(rows, (e) => D.nomeCompletoPessoa(e.medicoId) || 'Sem médico atribuído'),
+    cruz: porDx.map((d) => ({ dx: d.label, ...Object.fromEntries(LOCS.map((l) => [l, rows.filter((e) => dxDe(e) === d.label && locDe(e) === l).length])), total: d.value }))
+  };
+}
+
+function Consultas({ rows, anoRows, ano, semData }) {
+  const c = contagensConsultas(rows);
+  const onc = rows.filter((e) => DX_ONCOLOGICOS.includes(e.dxTipo)).length;
+  const grupo = rows.filter((e) => e.rgoId).length;
+  const pc = median(rows.map((e) => D.temposAcesso(e).pedidoConsulta).filter((x) => x !== null && x !== undefined && x >= 0));
+  const porMes = monthNames.map((m, i) => ({ label: m.slice(0, 3), value: anoRows.filter((e) => e.dataConsulta.slice(5, 7) === String(i + 1).padStart(2, '0')).length }));
+  const pctTot = (n) => (rows.length ? ` (${Math.round((n / rows.length) * 100)} %)` : '');
+  return html`
+    <div class="stats-row">
+      <div class="stat"><strong>${rows.length}</strong><span>1.ªs consultas no período</span></div>
+      <div class="stat"><strong>${new Set(rows.map((e) => e.processo)).size}</strong><span>doentes diferentes</span></div>
+      <div class="stat"><strong>${onc}</strong><span>com diagnóstico oncológico${pctTot(onc)}</span></div>
+      <div class="stat"><strong>${grupo}</strong><span>já passaram à reunião de grupo${pctTot(grupo)}</span></div>
+      <div class="stat"><strong>${pc ?? '—'}</strong><span>dias do pedido à consulta (mediana)</span></div>
+    </div>
+    ${semData > 0 && html`<p class="muted small">Contadas pela data da 1.ª consulta (não inclui reestadiamentos nem estudos cancelados). ${semData} ${semData === 1 ? 'consulta não tem' : 'consultas não têm'} data e não ${semData === 1 ? 'entra' : 'entram'} na contagem.</p>`}
+    <section class="panel">
+      <header class="panel-head"><h2>1.ªs consultas por mês, ${ano === 'todos' ? today().slice(0, 4) : ano}</h2></header>
+      <${Columns} data=${porMes} />
+    </section>
+    <div class="split split-even">
+      <section class="panel"><header class="panel-head"><h2>Por localização</h2></header><${Bars} rows=${c.porLocal} /></section>
+      <section class="panel"><header class="panel-head"><h2>Cólon, por segmento</h2></header><${Bars} rows=${c.porSegmento} /></section>
+      <section class="panel"><header class="panel-head"><h2>Recto, por segmento</h2></header><${Bars} rows=${c.porRecto} /></section>
+      <section class="panel"><header class="panel-head"><h2>Por diagnóstico</h2></header><${Bars} rows=${c.porDx} /></section>
+      <section class="panel"><header class="panel-head"><h2>Por motivo da consulta</h2></header><${Bars} rows=${c.porMotivo} /></section>
+      <section class="panel"><header class="panel-head"><h2>Por origem</h2></header><${Bars} rows=${c.porOrigem} /></section>
+      <section class="panel"><header class="panel-head"><h2>Por médico responsável</h2></header><${Bars} rows=${c.porMedico} /></section>
+    </div>
+    <section class="panel">
+      <header class="panel-head"><h2>Diagnóstico por localização</h2></header>
+      ${rows.length === 0 ? html`<p class="muted pad">Sem consultas no período.</p>` : html`<div class="table-wrap"><table class="table">
+        <thead><tr><th>Diagnóstico</th>${LOCS.map((l) => html`<th class="num">${locLabel(l)}</th>`)}<th class="num">Total</th></tr></thead>
+        <tbody>${c.cruz.map((r) => html`<tr><td>${r.dx}</td>${LOCS.map((l) => html`<td class=${'num' + (r[l] ? '' : ' muted')}>${r[l] || '·'}</td>`)}<td class="num"><strong>${r.total}</strong></td></tr>`)}</tbody>
+        <tfoot><tr><th>Total</th>${LOCS.map((l) => html`<th class="num">${rows.filter((e) => locDe(e) === l).length}</th>`)}<th class="num">${rows.length}</th></tr></tfoot>
+      </table></div>`}
+    </section>`;
+}
+
 function folhaContagem(nome, titulo, rows) {
   return folha(nome, [C(titulo, 'text', (r) => r.label, 34), C('n', 'num', (r) => r.value, 8)], rows);
 }
 
 export function folhasEstatistica(ctx) {
-  const { periodo, inP, operados, porMes, ano, prod, salasVazias, esperaOnc, esperaNonc, adiados, ativos, semBloco, rgo, salaKey } = ctx;
+  const { periodo, inP, operados, porMes, ano, prod, salasVazias, esperaOnc, esperaNonc, adiados, ativos, semBloco, rgo, salaKey, consultas = [], consultasAno = [] } = ctx;
   const folhas = [];
   const soOnc = lerLocal('morb-onc', true);
   const base = operados.filter((o) => !soOnc || o.oncologico || o.principal);
@@ -540,11 +622,25 @@ export function folhasEstatistica(ctx) {
     ['Doentes operados', operados.length], ['Salas com cirurgia', new Set(operados.map(salaKey)).size], ['Salas marcadas sem operados registados', salasVazias],
     ['Espera LIC → cirurgia, oncológicos (mediana, dias)', esperaOnc ?? ''], ['Espera LIC → cirurgia, não oncológicos (mediana, dias)', esperaNonc ?? ''],
     ['Doentes ativos na lista de espera (hoje)', ativos.length], ['Sem bloco marcado (hoje)', semBloco.length], ['Em risco de vale (hoje)', semBloco.filter((e) => D.valeInfo(e).risco).length],
-    ['Discussões no grupo', rgo.length], ['Doentes diferentes discutidos', new Set(rgo.map((r) => r.processo)).size], ['Adiamentos', adiados.length],
+    ['1.ªs consultas', consultas.length], ['Discussões no grupo', rgo.length], ['Doentes diferentes discutidos', new Set(rgo.map((r) => r.processo)).size], ['Adiamentos', adiados.length],
     ['Cirurgias na morbimortalidade', base.length, soOnc ? 'só oncológicas' : 'todas'], ['Com complicações (%)', pctN(m.complicacoes), `${m.complicacoes.n}/${m.complicacoes.de}`],
     ['Clavien-Dindo ≥ III (%)', pctN(m.graves), `${m.graves.n}/${m.graves.de}`], ['Mortalidade a 30 dias (%)', pctN(mort[30]), `${mort[30].m}/${mort[30].n}`], ['Mortalidade a 90 dias (%)', pctN(mort[90]), `${mort[90].m}/${mort[90].n}`]
   ]));
+  // Consultas
+  const cc = contagensConsultas(consultas);
+  folhas.push(folha('Consultas por mes', [C('Mês', 'text', (r) => r.label, 10), C(`1.ªs consultas (${ano === 'todos' ? 'ano atual' : ano})`, 'num', (r) => r.value, 16)],
+    monthNames.map((m, i) => ({ label: m, value: consultasAno.filter((e) => e.dataConsulta.slice(5, 7) === String(i + 1).padStart(2, '0')).length }))));
+  folhas.push(folhaContagem('Consultas - localizacao', 'Localização', cc.porLocal));
+  folhas.push(folhaContagem('Consultas - segmento colon', 'Cólon, segmento', cc.porSegmento));
+  folhas.push(folhaContagem('Consultas - segmento recto', 'Recto, segmento', cc.porRecto));
+  folhas.push(folhaContagem('Consultas - diagnostico', 'Diagnóstico', cc.porDx));
+  folhas.push(folhaContagem('Consultas - motivo', 'Motivo da consulta', cc.porMotivo));
+  folhas.push(folhaContagem('Consultas - origem', 'Origem', cc.porOrigem));
+  folhas.push(folhaContagem('Consultas - medico', 'Médico responsável', cc.porMedico));
+  folhas.push(folha('Consultas - dx x local', [C('Diagnóstico', 'text', (r) => r.dx, 34), ...LOCS.map((l) => C(locLabel(l), 'num', (r) => r[l], 12)), C('Total', 'num', (r) => r.total, 8)], cc.cruz));
   folhas.push(folha('Operados por mes', [C('Mês', 'text', (r) => r.label, 10), C(`Operados (${ano === 'todos' ? 'ano atual' : ano})`, 'num', (r) => r.value, 14)], porMes));
+  folhas.push(folhaContagem('Producao - cirurgiao', 'Cirurgião principal', porCirurgiao(operados)));
+  folhas.push(folhaContagem('Producao - participacao', 'Cirurgião ou ajudante', porParticipacao(operados)));
   folhas.push(folha('Producao por sala', [C('Produção', 'text', (g) => g.producao, 12), C('Local', 'text', (g) => g.local, 18), C('Período', 'text', (g) => TIPO_SALA_LABEL[g.tipoSala] || g.tipoSala, 14),
     C('Salas', 'num', (g) => g.nSalas, 8), C('Doentes', 'num', (g) => g.doentes, 8), C('Rácio', 'num', (g) => Math.round(g.racio * 100) / 100, 8)], prod));
   folhas.push(folhaOperados('Operados no periodo', operados, { histologia: true }));

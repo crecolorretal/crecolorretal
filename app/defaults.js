@@ -20,7 +20,7 @@ export const ACOES_DECISAO = {
 
 // Itens acrescentados em versões novas: entram nas listas mesmo que já tenham sido editadas em Definições.
 // Muda a cada atualização entregue: aparece no fundo do menu e no ecrã de entrada.
-export const VERSAO_APP = '18/12/2026 · 2';
+export const VERSAO_APP = '19/12/2026 · 2';
 
 export const NOVOS_ITENS = {
   decisao: ['Oncologia (adjuvância)', 'Follow-up', 'Watch & wait'],
@@ -211,12 +211,15 @@ export function demoData(uid, td, addDays, nextWeekday) {
   // Reuniões de grupo às sextas (o calendário é criado pela app, sem feriados).
   const semFeriado = (d) => { let x = d; while (feriadoDe(x)) x = addDays(x, 7); return x; };
   const rgoNext = semFeriado(nextWeekday(5, td));
+  // Reunião anterior (a última sexta antes de hoje que não foi feriado).
+  let rgoPrev = addDays(nextWeekday(5, td), -7);
+  while (feriadoDe(rgoPrev) || rgoPrev >= td) rgoPrev = addDays(rgoPrev, -7);
   for (let i = 0; i < 9; i++) {
     const [dx] = pick(DX.slice(0, 7));
     const past = i < 2;
     out.rgo.push({
       id: uid(), processo: proc(), nome: nome(), tipo: i === 3 ? 'Pós-operatório' : '1.ª discussão', diagnostico: dx,
-      dataGrupo: i < 5 ? (past ? addDays(rgoNext, -7) : rgoNext) : (i === 5 ? semFeriado(addDays(rgoNext, 7)) : ''),
+      dataGrupo: i < 5 ? (past ? rgoPrev : rgoNext) : (i === 5 ? semFeriado(addDays(rgoNext, 7)) : ''),
       pedidoExames: i > 5,
       exames: { tc: i > 4, rmn: dx.includes('recto'), colono: i === 7, outro: false, outroTxt: '' },
       datasPedido: {}, datasExame: {}, notas: i === 6 ? 'Aguarda RM pélvica' : '', status: 'Espera', decisao: '', intuito: '',
@@ -281,6 +284,7 @@ export function demoData(uid, td, addDays, nextWeekday) {
 function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
   const between = (a, b) => a + Math.floor(rnd() * (b - a + 1));
   const chance = (p) => rnd() < p;
+  const esp = out.pessoas.filter((p) => p.tipo === 'Especialista').map((p) => p.id);
   const exp = (lambda) => -Math.log(1 - rnd()) / lambda; // anos
   const yrs = (y) => Math.round(y * 365.25);
   const pcs = (c) => ({ c, d: PCS_FREQUENTES.find(([k]) => k === c)?.[1] || '' });
@@ -342,7 +346,7 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
     if (!ficha.ceaDx) ficha.ceaDxData = '';
     const eid = uid();
     const triagem = addDays(consulta, -bx(4, 28)), pedidoC = addDays(triagem, -bx(1, 9));
-    out.estudo.push({ id: eid, fase: 'inicial', processo, nome: nm, idade: String(idade), dataPedidoConsulta: cx(0.9) ? pedidoC : '', dataTriagem: cx(0.92) ? triagem : '', dataConsulta: consulta, motivo: pick(['Rectorragias', 'Anemia ferropénica', 'PSOF positiva (rastreio)', 'Alteração do trânsito intestinal', 'Lesão em colonoscopia']), origem: pick(['Rastreio (PSOF)', 'Centro de saúde', 'Gastrenterologia', 'Consulta externa']), medicoId: '', tipoPatologia: loc, suspeita: dxTxt, ...dxCampos, notas: '', alerta: '', estado: 'Concluído', rgoId: '', motivoSaida: neo ? 'Neoadjuvância' : 'Cirurgia', dataGrupo: grupo1 });
+    out.estudo.push({ id: eid, fase: 'inicial', processo, nome: nm, idade: String(idade), dataPedidoConsulta: cx(0.9) ? pedidoC : '', dataTriagem: cx(0.92) ? triagem : '', dataConsulta: consulta, motivo: pick(['Rectorragias', 'Anemia ferropénica', 'PSOF positiva (rastreio)', 'Alteração do trânsito intestinal', 'Lesão em colonoscopia']), origem: pick(['Rastreio (PSOF)', 'Centro de saúde', 'Gastrenterologia', 'Consulta externa']), medicoId: pick(esp), tipoPatologia: loc, suspeita: dxTxt, ...dxCampos, notas: '', alerta: '', estado: 'Concluído', rgoId: '', motivoSaida: neo ? 'Neoadjuvância' : 'Cirurgia', dataGrupo: grupo1 });
     const exs = [['Colonoscopia (com biópsias)', diag], ['Revisão de lâminas', addDays(consulta, between(2, 8))], ['TC TAP', addDays(estad, -between(0, 6))], ['Análises e marcadores (CEA)', addDays(consulta, between(1, 5))]];
     if (loc !== 'Cólon') exs.push(['RM pélvica', estad]);
     else exs[2][1] = estad;
@@ -461,6 +465,8 @@ function demoCohort(out, { uid, td, addDays, rnd, pick, nome, proc }) {
     });
     if (op.hR === 'R1' && loc !== 'Cólon') op.hCrm = '1';
     if (pT !== 'T0') Object.assign(op, { hDepositos: cx(0.12) ? 'Sim' : 'Não', hBudding: cx(0.85) ? px(['Bd1 (baixo)', 'Bd1 (baixo)', 'Bd2 (intermédio)', 'Bd3 (alto)']) : '' });
+    // Equipa cirúrgica (demonstração): um especialista e um interno.
+    op.cirurgiaoId = pick(esp); op.ajudantesIds = [out.pessoas.filter((p) => p.tipo.startsWith('Interno'))[Math.floor(rnd() * 2)].id];
     out.operados.push(op);
     // grupo pós-operatório e follow-up
     const estadio = estadioTNM(pT, pN, M);
